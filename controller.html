@@ -4,6 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
   <title>Adventures at Castle Waimate — Controller</title>
+  <link rel="manifest" href="manifest.json" />
   <link rel="stylesheet" href="css/controller.css" />
   <script src="https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js"></script>
 </head>
@@ -127,17 +128,19 @@
       if (s.phase === 'BOOT' || s.phase === 'PAIRING') {
         waitMsg.textContent = 'Connected! Waiting for TV...';
         showView('wait');
-      } else if (s.phase === 'SELECT_CHAR') {
-        if (!charRendered && s.characters) {
-          charRendered = true;
+      } else if (s.phase === 'SELECT_CHAR' || (!s.myCharId && ['PLAY_FAMILY', 'PLAY_RINGS', 'PLAY_FIREPIT', 'PLAY_RANDOM', 'BOSS_SHOWDOWN'].includes(s.phase))) {
+        if (s.characters) {
+          const taken = new Set(s.takenChars || []);
           const grid = document.getElementById('char-grid');
-          grid.innerHTML = s.characters.map((c) => `
-            <button class="char-card" data-char="${c.id}">
+          grid.innerHTML = s.characters.map((c) => {
+            const isTaken = taken.has(c.id);
+            return `
+            <button class="char-card" data-char="${c.id}" ${isTaken ? 'disabled style="opacity:0.35;"' : ''}>
               <img src="${c.photo}" alt="${c.name}" />
               <span class="cname">${c.name}</span>
-              <span class="crole">${c.role}</span>
-            </button>
-          `).join('');
+              <span class="crole">${isTaken ? 'In Game' : c.role}</span>
+            </button>`;
+          }).join('');
           grid.querySelectorAll('[data-char]').forEach((b) => {
             b.addEventListener('click', () => send({ action: 'selectChar', charId: b.dataset.char }));
           });

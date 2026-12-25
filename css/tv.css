@@ -391,6 +391,21 @@ html, body {
   z-index: 35;
 }
 
+/* Bottom-Left 2D Mini-Map Radar */
+#minimap {
+  position: absolute;
+  left: 20px;
+  bottom: 20px;
+  width: 168px;
+  height: 168px;
+  border-radius: 18px;
+  border: 2px solid var(--gold);
+  background: rgba(7, 11, 20, 0.86);
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.55);
+  z-index: 24;
+  pointer-events: none;
+}
+
 /* High Scoreboard Rows */
 .scores-list {
   display: flex;

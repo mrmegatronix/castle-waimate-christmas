@@ -32,7 +32,10 @@ export class HostNetwork {
         if (!msg) return;
         if (msg.type === 'hello') {
           this.onControllerJoin?.('local-tab', msg.name || 'Local Controller');
-          if (this.lastState) this.bc.postMessage({ type: 'state', payload: this.lastState });
+          if (this.lastState) {
+            const p = typeof this.lastState === 'function' ? this.lastState('local-tab') : this.lastState;
+            this.bc.postMessage({ type: 'state', payload: p });
+          }
         } else if (msg.type === 'cmd') {
           this.onCommand?.('local-tab', msg.payload);
         }
@@ -55,7 +58,10 @@ export class HostNetwork {
       conn.on('open', () => {
         this.conns.set(conn.peer, conn);
         this.onControllerJoin?.(conn.peer, 'Android Controller');
-        if (this.lastState) conn.send({ type: 'state', payload: this.lastState });
+        if (this.lastState) {
+          const p = typeof this.lastState === 'function' ? this.lastState(conn.peer) : this.lastState;
+          conn.send({ type: 'state', payload: p });
+        }
       });
       conn.on('data', (msg) => {
         if (msg?.type === 'cmd') this.onCommand?.(conn.peer, msg.payload);
@@ -75,13 +81,14 @@ export class HostNetwork {
     });
   }
 
-  broadcastState(state) {
-    this.lastState = state;
-    const packet = { type: 'state', payload: state };
-    for (const conn of this.conns.values()) {
-      if (conn.open) conn.send(packet);
+  broadcastState(stateOrBuilder) {
+    const getPayload = (peerId) =>
+      typeof stateOrBuilder === 'function' ? stateOrBuilder(peerId) : stateOrBuilder;
+    this.lastState = getPayload;
+    for (const [peerId, conn] of this.conns.entries()) {
+      if (conn.open) conn.send({ type: 'state', payload: getPayload(peerId) });
     }
-    if (this.bc) this.bc.postMessage(packet);
+    if (this.bc) this.bc.postMessage({ type: 'state', payload: getPayload('local-tab') });
   }
 }
 

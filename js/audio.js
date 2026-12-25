@@ -126,6 +126,55 @@ class SoundEngine {
     });
   }
 
+  playCarRev(style = 'v8') {
+    if (!this.ctx || this.muted) return;
+    const t = this.ctx.currentTime;
+    const osc = this.ctx.createOscillator();
+    const flt = this.ctx.createBiquadFilter();
+    const g = this.ctx.createGain();
+    osc.type = 'sawtooth';
+    const base = style === 'v8' ? 58 : 88;
+    const peak = style === 'v8' ? 165 : 260;
+    osc.frequency.setValueAtTime(base, t);
+    osc.frequency.exponentialRampToValueAtTime(peak, t + 0.35);
+    osc.frequency.exponentialRampToValueAtTime(base * 1.1, t + 0.85);
+    flt.type = 'lowpass';
+    flt.frequency.setValueAtTime(style === 'v8' ? 380 : 620, t);
+    g.gain.setValueAtTime(0.01, t);
+    g.gain.linearRampToValueAtTime(0.32, t + 0.12);
+    g.gain.exponentialRampToValueAtTime(0.001, t + 0.9);
+    osc.connect(flt).connect(g).connect(this.master);
+    osc.start(t);
+    osc.stop(t + 0.92);
+  }
+
+  playSizzle() {
+    if (!this.ctx || this.muted) return;
+    const t = this.ctx.currentTime;
+    const len = Math.floor(this.ctx.sampleRate * 0.55);
+    const buf = this.ctx.createBuffer(1, len, this.ctx.sampleRate);
+    const d = buf.getChannelData(0);
+    for (let i = 0; i < len; i++) d[i] = (Math.random() * 2 - 1) * Math.sin((i / len) * Math.PI);
+    const src = this.ctx.createBufferSource();
+    src.buffer = buf;
+    const hp = this.ctx.createBiquadFilter();
+    hp.type = 'highpass';
+    hp.frequency.value = 3400;
+    const g = this.ctx.createGain();
+    g.gain.setValueAtTime(0.18, t);
+    src.connect(hp).connect(g).connect(this.master);
+    src.start(t);
+  }
+
+  playOptionalVoice(path) {
+    if (this.muted) return;
+    try {
+      const a = new Audio(path);
+      a.volume = 0.9;
+      a.play().catch(() => {});
+    } catch {}
+  }
+
   playBark(variant = 0) {
     if (!this.ctx || this.muted) return;
     const now = this.ctx.currentTime;

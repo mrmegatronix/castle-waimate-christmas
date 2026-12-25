@@ -21,7 +21,17 @@ export class CastleWaimateWorld {
     this.fireFlames = [];
     this.bbqSmoke = [];
     this.fairyBulbs = [];
+    this.clouds = [];
+    this.gardenLanterns = [];
     this.swingPivot = null;
+    this.swingBoost = 0;
+    this.soccerBall = null;
+    this.ballVel = new THREE.Vector3();
+    this.falconCar = null;
+    this.bluebirdCar = null;
+    this.revTimers = { falcon: 0, bluebird: 0 };
+    this.compassArrow = null;
+    this.powerupMeshes = new Map();
     this.fireworks = [];
     this.thrownCrackers = [];
     this.rainPoints = null;
@@ -81,6 +91,60 @@ export class CastleWaimateWorld {
   }
 
   _setupSkyAndWeather() {
+    // 3D Gradient Sky Dome
+    const skyGeo = new THREE.SphereGeometry(165, 24, 16);
+    this.skyMat = new THREE.ShaderMaterial({
+      side: THREE.BackSide,
+      depthWrite: false,
+      uniforms: {
+        topColor: { value: new THREE.Color(0x0b1120) },
+        bottomColor: { value: new THREE.Color(0x1e2959) },
+      },
+      vertexShader: `varying vec3 vWorldPos; void main() { vec4 wp = modelMatrix * vec4(position, 1.0); vWorldPos = wp.xyz; gl_Position = projectionMatrix * viewMatrix * wp; }`,
+      fragmentShader: `uniform vec3 topColor; uniform vec3 bottomColor; varying vec3 vWorldPos; void main() { float h = normalize(vWorldPos).y; gl_FragColor = vec4(mix(bottomColor, topColor, clamp(h * 1.4, 0.0, 1.0)), 1.0); }`,
+    });
+    this.scene.add(new THREE.Mesh(skyGeo, this.skyMat));
+
+    // Waimate Hunter Hills distant horizon silhouette
+    const hillMat = new THREE.MeshStandardMaterial({ color: 0x162436, roughness: 0.98 });
+    [
+      [-70, 9, -110, 48, 22], [-18, 12, -118, 56, 28], [42, 10, -112, 52, 24], [95, 8, -104, 44, 20],
+    ].forEach(([hx, hy, hz, hr, hh]) => {
+      const hill = new THREE.Mesh(new THREE.ConeGeometry(hr, hh, 7), hillMat);
+      hill.position.set(hx, hy, hz);
+      hill.scale.set(1.5, 1, 0.7);
+      this.scene.add(hill);
+    });
+
+    // Drifting 3D Clouds
+    const cloudMat = new THREE.MeshStandardMaterial({ color: 0xe2e8f0, roughness: 0.95, transparent: true, opacity: 0.72 });
+    this.cloudMat = cloudMat;
+    for (let i = 0; i < 10; i++) {
+      const cl = new THREE.Group();
+      for (let j = 0; j < 3; j++) {
+        const puff = new THREE.Mesh(new THREE.DodecahedronGeometry(3.5 + j * 0.9, 1), cloudMat);
+        puff.position.set((j - 1) * 3.4, (j % 2) * 0.9, (j === 1 ? -1.2 : 0.6));
+        puff.scale.set(1.3, 0.55, 1.0);
+        cl.add(puff);
+      }
+      cl.position.set((Math.random() - 0.5) * 130, 26 + Math.random() * 14, -75 + Math.random() * 90);
+      cl.userData.speed = 0.6 + Math.random() * 0.9;
+      this.scene.add(cl);
+      this.clouds.push(cl);
+    }
+
+    // Objective 3D Compass Arrow
+    const arrowGrp = new THREE.Group();
+    const cone = new THREE.Mesh(
+      new THREE.ConeGeometry(0.32, 0.85, 8),
+      new THREE.MeshBasicMaterial({ color: 0xfacc15 })
+    );
+    cone.rotation.x = Math.PI / 2;
+    arrowGrp.add(cone);
+    arrowGrp.visible = false;
+    this.compassArrow = arrowGrp;
+    this.scene.add(arrowGrp);
+
     // Twinkling stars
     const starGeo = new THREE.BufferGeometry();
     const starPos = new Float32Array(500 * 3);
@@ -123,6 +187,15 @@ export class CastleWaimateWorld {
 
   applyWeatherTheme(theme, weather) {
     this.scene.background = new THREE.Color(theme.skyTop);
+    if (this.skyMat) {
+      this.skyMat.uniforms.topColor.value.setHex(theme.skyTop);
+      this.skyMat.uniforms.bottomColor.value.setHex(theme.skyBottom || theme.fog);
+    }
+    if (this.cloudMat) {
+      this.cloudMat.opacity = 0.25 + (weather.clouds || 0.3) * 0.6;
+    }
+    const nightBoost = theme.stars > 0.2 ? 1.4 : 0.45;
+    this.gardenLanterns.forEach((l) => { l.intensity = nightBoost; });
     this.scene.fog.color = new THREE.Color(theme.fog);
     this.ambient.color.setHex(theme.ambient);
     this.ambient.intensity = theme.ambientIntensity;
@@ -387,6 +460,7 @@ export class CastleWaimateWorld {
     });
     kCar.add(kBody, kTop, kRoof, kGrille);
     kCar.position.set(11.3, 0, 0.85);
+    this.bluebirdCar = kCar;
     this.scene.add(kCar);
 
     // Tony's Detailed Blue Ford Falcon with Low-Profile Tyres & "Tone's Bistro" Signage
@@ -444,7 +518,22 @@ export class CastleWaimateWorld {
     tCar.add(tBody, tCabin, tRoof, tSpoiler, tGrille, signL, signR, signBonnet);
     tCar.position.set(6.5, 0, 9.2);
     tCar.rotation.y = 0.08;
+    this.falconCar = tCar;
     this.scene.add(tCar);
+
+    // Warm Garden Pathway Lanterns (auto-glow at dusk/night)
+    const lanternPostMat = new THREE.MeshStandardMaterial({ color: 0x1e293b });
+    const lanternBulbMat = new THREE.MeshBasicMaterial({ color: 0xfef08a });
+    [[-0.8, 12.2], [-2.0, 7.6], [6.2, 4.5], [-6.8, -9.2], [5.4, -14.0]].forEach(([lx, lz]) => {
+      const lp = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.07, 0.9, 6), lanternPostMat);
+      lp.position.set(lx, 0.45, lz);
+      const lb = new THREE.Mesh(new THREE.SphereGeometry(0.14, 8, 8), lanternBulbMat);
+      lb.position.set(lx, 0.95, lz);
+      const pt = new THREE.PointLight(0xfde68a, 1.1, 8);
+      pt.position.set(lx, 1.1, lz);
+      this.scene.add(lp, lb, pt);
+      this.gardenLanterns.push(pt);
+    });
 
     // SW Side Shed
     const shed = new THREE.Mesh(new THREE.BoxGeometry(3.2, 2.3, 4.2), new THREE.MeshStandardMaterial({ color: 0x78716c }));
@@ -452,9 +541,10 @@ export class CastleWaimateWorld {
     shed.castShadow = true;
     this.scene.add(shed);
 
-    // Front Yard Soccer Ball (Addison's spot)
-    const ball = new THREE.Mesh(new THREE.SphereGeometry(0.34, 14, 14), new THREE.MeshStandardMaterial({ color: 0xffffff }));
-    ball.position.set(-5.0, 0.34, 9.8);
+    // Front Yard Soccer Ball (Interactive prop!)
+    const ball = new THREE.Mesh(new THREE.SphereGeometry(0.36, 14, 14), new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.4 }));
+    ball.position.set(-5.0, 0.36, 9.8);
+    this.soccerBall = ball;
     this.scene.add(ball);
 
     // Backyard BBQ Patio (Tony's spot)
@@ -672,6 +762,66 @@ export class CastleWaimateWorld {
     this.crackerMeshes.clear();
   }
 
+  // Interactive prop triggers
+  kickSoccerBall() {
+    if (!this.soccerBall) return;
+    this.ballVel.set((Math.random() - 0.5) * 9, 6.5, (Math.random() - 0.5) * 8);
+  }
+
+  pushSwing() {
+    this.swingBoost = 1.0;
+  }
+
+  revCar(which) {
+    this.revTimers[which] = 0.9;
+  }
+
+  // Power-Up pickups (Speed Boots & Stormy Mega-Treat)
+  spawnPowerup(nodeId, type, nodes) {
+    const n = nodes[nodeId];
+    if (!n || this.powerupMeshes.has(nodeId)) return;
+    const color = type === 'speed' ? 0x38bdf8 : 0xf97316;
+    const mesh = new THREE.Mesh(
+      new THREE.OctahedronGeometry(0.46, 0),
+      new THREE.MeshStandardMaterial({ color, emissive: color, emissiveIntensity: 0.6, metalness: 0.6, roughness: 0.2 })
+    );
+    mesh.position.set(n.pos[0] + 0.9, 1.35, n.pos[2] - 0.6);
+    mesh.userData = { type };
+    this.scene.add(mesh);
+    this.powerupMeshes.set(nodeId, mesh);
+  }
+
+  collectPowerup(nodeId) {
+    const m = this.powerupMeshes.get(nodeId);
+    if (!m) return null;
+    const type = m.userData.type;
+    this.scene.remove(m);
+    this.powerupMeshes.delete(nodeId);
+    return type;
+  }
+
+  clearPowerups() {
+    for (const m of this.powerupMeshes.values()) this.scene.remove(m);
+    this.powerupMeshes.clear();
+  }
+
+  pointCompass(fromPos, targetPos) {
+    if (!this.compassArrow) return;
+    if (!targetPos) {
+      this.compassArrow.visible = false;
+      return;
+    }
+    this.compassArrow.visible = true;
+    const dir = new THREE.Vector3(targetPos[0] - fromPos.x, 0, targetPos[2] - fromPos.z);
+    if (dir.length() < 1.2) {
+      this.compassArrow.visible = false;
+      return;
+    }
+    dir.normalize();
+    this.compassArrow.position.set(fromPos.x + dir.x * 1.45, 0.95, fromPos.z + dir.z * 1.45);
+    this.compassArrow.lookAt(targetPos[0], 0.95, targetPos[2]);
+  }
+
   throwCrackerToFire(startVec, fireVec, idx = 0) {
     const redMat = new THREE.MeshStandardMaterial({ color: idx % 2 === 0 ? 0xdc2626 : 0x16a34a, emissive: 0x991b1b, emissiveIntensity: 0.45 });
     const goldMat = new THREE.MeshStandardMaterial({ color: 0xfacc15, emissive: 0xb45309, emissiveIntensity: 0.5 });
@@ -751,9 +901,52 @@ export class CastleWaimateWorld {
       p.material.opacity = (1 - cycle) * 0.42;
     });
 
-    // Fruit tree swing
+    // Drift 3D clouds
+    this.clouds.forEach((cl) => {
+      cl.position.x += dt * cl.userData.speed;
+      if (cl.position.x > 75) cl.position.x = -75;
+    });
+
+    // Interactive Soccer Ball bounce physics
+    if (this.soccerBall && this.ballVel.lengthSq() > 0.01) {
+      this.soccerBall.position.addScaledVector(this.ballVel, dt);
+      this.ballVel.y -= dt * 15;
+      if (this.soccerBall.position.y < 0.36) {
+        this.soccerBall.position.y = 0.36;
+        this.ballVel.y *= -0.55;
+        this.ballVel.x *= 0.8;
+        this.ballVel.z *= 0.8;
+        if (Math.abs(this.ballVel.y) < 0.4) this.ballVel.y = 0;
+      }
+      // Keep ball inside front yard
+      this.soccerBall.position.x = Math.max(-11, Math.min(2, this.soccerBall.position.x));
+      this.soccerBall.position.z = Math.max(6, Math.min(12, this.soccerBall.position.z));
+    }
+
+    // Car rev rumble vibration
+    if (this.revTimers.falcon > 0 && this.falconCar) {
+      this.revTimers.falcon -= dt;
+      this.falconCar.position.y = Math.abs(Math.sin(time * 55)) * 0.06;
+    } else if (this.falconCar) {
+      this.falconCar.position.y = 0;
+    }
+    if (this.revTimers.bluebird > 0 && this.bluebirdCar) {
+      this.revTimers.bluebird -= dt;
+      this.bluebirdCar.position.y = Math.abs(Math.sin(time * 65)) * 0.06;
+    } else if (this.bluebirdCar) {
+      this.bluebirdCar.position.y = 0;
+    }
+
+    // Spin Power-Ups
+    for (const pm of this.powerupMeshes.values()) {
+      pm.rotation.y = time * 3.5;
+      pm.position.y = 1.35 + Math.sin(time * 5) * 0.2;
+    }
+
+    // Fruit tree swing (boosted when pushed!)
     if (this.swingPivot) {
-      this.swingPivot.rotation.x = Math.sin(time * 2.4) * 0.38;
+      this.swingBoost = Math.max(0, this.swingBoost - dt * 0.28);
+      this.swingPivot.rotation.x = Math.sin(time * (2.4 + this.swingBoost * 1.6)) * (0.38 + this.swingBoost * 0.55);
     }
 
     // Spin Christmas Crackers

@@ -53,6 +53,8 @@ class CastleWaimateEngine {
     this.camLookCurrent = new THREE.Vector3(0, 1.2, 2);
 
     this.controllers = new Map();
+    this.peerPlayers = new Map(); // peerId -> { charId, nodeId, pos, target }
+    this.speedBoostTimer = 0;
     this.soloMode = false;
     this.weather = { tempC: 19, icon: '🌤️', label: 'Loading...', rain: 0, clouds: 0.2 };
 
@@ -95,6 +97,7 @@ class CastleWaimateEngine {
       soloSelect: document.getElementById('solo-select'),
       soloParty: document.getElementById('solo-party'),
       soloSicBtn: document.getElementById('solo-sic-stormy'),
+      minimap: document.getElementById('minimap'),
     };
 
     this.el.roomCodeText.textContent = this.roomCode;
@@ -291,14 +294,31 @@ class CastleWaimateEngine {
     });
   }
 
-  handleCommand(_peerId, cmd) {
+  handleCommand(peerId, cmd) {
     if (!cmd) return;
     sound.unlock();
 
     if (cmd.action === 'selectChar') {
       const ch = CHARACTERS.find((c) => c.id === cmd.charId);
       if (!ch) return;
+      // Multi-phone Co-Op: if game is already running, let new phone join with an untaken character!
+      if (['PLAY_FAMILY', 'PLAY_RINGS', 'PLAY_FIREPIT', 'PLAY_RANDOM', 'BOSS_SHOWDOWN'].includes(this.phase)) {
+        const startPos = this.level.nodes[ch.startNode].pos;
+        this.peerPlayers.set(peerId, {
+          charId: ch.id,
+          nodeId: ch.startNode,
+          pos: new THREE.Vector3(startPos[0], 0, startPos[2]),
+          target: new THREE.Vector3(startPos[0], 0, startPos[2]),
+        });
+        this.foundIds.add(ch.id);
+        this.world.revealNode(ch.startNode, this.level.nodes);
+        this._syncFogVisibility();
+        this.showToast(`🎮 ${ch.name} joined Co-Op on another phone!`, 3200);
+        this._broadcast();
+        return;
+      }
       this.selectedCharId = ch.id;
+      this.peerPlayers.set(peerId, { charId: ch.id, nodeId: ch.startNode, pos: this.playerPos, target: this.playerTarget });
       this.score = 0;
       this.phase = 'SELECT_LEVEL';
       this.showToast(`${ch.name} selected! Choose a level on the controller.`, 3000);
@@ -321,6 +341,21 @@ class CastleWaimateEngine {
     }
 
     if (cmd.action === 'move' && ['PLAY_FAMILY', 'PLAY_RINGS', 'PLAY_FIREPIT', 'PLAY_RANDOM', 'BOSS_SHOWDOWN'].includes(this.phase)) {
+      const coop = this.peerPlayers.get(peerId);
+      if (coop && coop.charId !== this.selectedCharId) {
+        const nextId = this.level.nodes[coop.nodeId]?.links?.[cmd.dir];
+        if (nextId && this.level.nodes[nextId]) {
+          coop.nodeId = nextId;
+          const np = this.level.nodes[nextId].pos;
+          coop.target.set(np[0], 0, np[2]);
+          sound.playStep();
+          this.world.revealNode(nextId, this.level.nodes);
+          this._syncFogVisibility();
+          this._checkNodePickup(nextId, false);
+          this._broadcast();
+        }
+        return;
+      }
       const node = this.level.nodes[this.currentNodeId];
       const nextId = node?.links?.[cmd.dir];
       if (nextId && this.level.nodes[nextId]) {
@@ -330,7 +365,10 @@ class CastleWaimateEngine {
     }
 
     if (cmd.action === 'interact') {
-      this._checkCurrentNodeEvents(true);
+      const coop = this.peerPlayers.get(peerId);
+      const activeNode = coop && coop.charId !== this.selectedCharId ? coop.nodeId : this.currentNodeId;
+      this._interactProp(activeNode);
+      this._checkNodePickup(activeNode, true);
       return;
     }
 
@@ -361,6 +399,10 @@ class CastleWaimateEngine {
     if (this.nikko) { this.world.scene.remove(this.nikko); this.nikko = null; }
     if (this.stormy) { this.world.scene.remove(this.stormy); this.stormy = null; }
     this.world.clearCrackers();
+    this.world.clearPowerups();
+    this.world.pointCompass(this.playerPos, null);
+    this.speedBoostTimer = 0;
+    this.el.minimap?.classList.add('hidden');
     this.el.finaleBanner.classList.add('hidden');
     this.el.soloParty.classList.add('hidden');
     this.el.scoresOverlay.classList.add('hidden');
@@ -419,9 +461,11 @@ class CastleWaimateEngine {
       this.world.resetFogOfWar(this.currentNodeId, this.level.nodes);
       this._syncFogVisibility();
 
-      // Spawn 10 randomly placed Christmas Crackers
+      // Spawn 10 randomly placed Christmas Crackers + Power-Ups (Speed Boots & Stormy Treat!)
       const randomNodes = pickRandomCrackerNodes(10);
       this.world.spawnCrackers(randomNodes, this.level.nodes);
+      this.world.spawnPowerup('front_yard', 'speed', this.level.nodes);
+      this.world.spawnPowerup('bbq', 'treat', this.level.nodes);
 
       // Spawn Stormy beside the player to chase/eat Naughty Elves!
       this.stormy = createStormy();
@@ -454,10 +498,34 @@ class CastleWaimateEngine {
       }
     }
 
+    this.el.minimap?.classList.remove('hidden');
     this.world.highlightCurrentNode(this.currentNodeId);
     this._updateHUD();
     this._updateSoloControls();
     this._broadcast();
+  }
+
+  _interactProp(nodeId) {
+    if (nodeId === 'front_yard') {
+      this.world.kickSoccerBall();
+      sound.playStep();
+      this.showToast('⚽ GOAL! Addison kicked the soccer ball across the front yard!', 2200);
+    } else if (nodeId === 'swing') {
+      this.world.pushSwing();
+      sound.playRing();
+      this.showToast('🌳 Whoosh! Pushed Stella\'s fruit tree swing sky-high!', 2200);
+    } else if (nodeId === 'bbq') {
+      sound.playSizzle();
+      this.showToast('🌭 SIZZLE! Flipped the snags on Tony\'s BBQ!', 2200);
+    } else if (nodeId === 'driveway_south') {
+      this.world.revCar('falcon');
+      sound.playCarRev('v8');
+      this.showToast('🚗 VROOOM! Revved Tony\'s Blue Ford Falcon (Tone\'s Bistro)!', 2400);
+    } else if (nodeId === 'garage') {
+      this.world.revCar('bluebird');
+      sound.playCarRev('turbo');
+      this.showToast('🏎️ BRAAAP! Revved Kaden\'s Silver Nissan Bluebird!', 2400);
+    }
   }
 
   _syncFogVisibility() {
@@ -534,10 +602,27 @@ class CastleWaimateEngine {
   }
 
   _checkCurrentNodeEvents(manual) {
+    this._checkNodePickup(this.currentNodeId, manual);
+  }
+
+  _checkNodePickup(nodeId, manual) {
+    // Check Power-Up pickups
+    const pType = this.world.collectPowerup(nodeId);
+    if (pType === 'speed') {
+      this.speedBoostTimer = 15;
+      sound.playPowerup();
+      this.showToast('⚡ SPEED BOOTS! 2x Walk Speed for 15 seconds!', 2600);
+    } else if (pType === 'treat') {
+      this.score += 200;
+      sound.playPowerup();
+      this.commandStormyAttack();
+      this.showToast('🦴 STORMY MEGA-TREAT! +200 pts & Stormy charges the Elves!', 2800);
+    }
+
     if (this.phase === 'PLAY_FAMILY') {
       let newlyFound = false;
       CHARACTERS.forEach((def) => {
-        if (!this.foundIds.has(def.id) && def.startNode === this.currentNodeId) {
+        if (!this.foundIds.has(def.id) && def.startNode === nodeId) {
           this.foundIds.add(def.id);
           newlyFound = true;
           this.score += 100;
@@ -558,7 +643,7 @@ class CastleWaimateEngine {
         }, 1600);
       }
     } else if (this.phase === 'PLAY_RINGS') {
-      if (this.world.collectCracker(this.currentNodeId)) {
+      if (this.world.collectCracker(nodeId)) {
         this.ringsCollected++;
         this.score += 100;
         this.cinematicZoom = 0.8;
@@ -568,16 +653,16 @@ class CastleWaimateEngine {
           this.phase = 'PLAY_FIREPIT';
           this.showToast('All 10 Christmas Crackers found! Gather at the Backyard Fire Pit!', 5500);
         }
-      } else if (manual) {
+      } else if (manual && !['front_yard', 'swing', 'bbq', 'driveway_south', 'garage'].includes(nodeId)) {
         this.showToast('Look for spinning Christmas Crackers around Castle Waimate!', 2200);
       }
     } else if (this.phase === 'PLAY_FIREPIT') {
-      if (this.currentNodeId === this.level.firepitNode) {
+      if (nodeId === this.level.firepitNode) {
         this._saveHighScore('Level 1 Cleared');
         this.startFinale();
       }
     } else if (this.phase === 'PLAY_RANDOM' || this.phase === 'BOSS_SHOWDOWN') {
-      if (this.world.collectCracker(this.currentNodeId)) {
+      if (this.world.collectCracker(nodeId)) {
         this.ringsCollected++;
         this.score += 100;
         this.cinematicZoom = 0.75;
@@ -668,7 +753,9 @@ class CastleWaimateEngine {
     this.el.finaleBanner.classList.remove('hidden');
     if (this.soloMode) this.el.soloParty.classList.remove('hidden');
 
-    // Switch from Xmas Jingle to Techno Party Music!
+    this.el.minimap?.classList.add('hidden');
+    this.world.pointCompass(this.playerPos, null);
+    sound.playOptionalVoice('assets/audio/nikko.mp3');
     sound.startTechno();
     this.triggerStormyAntic('bark');
     for (let i = 0; i < 4; i++) {
@@ -743,27 +830,103 @@ class CastleWaimateEngine {
   }
 
   _broadcast() {
-    const node = this.level.nodes[this.currentNodeId];
-    const dirs = {};
-    ['forward', 'back', 'left', 'right'].forEach((d) => {
-      const targetId = node?.links?.[d];
-      dirs[d] = targetId ? this.level.nodes[targetId].label : null;
+    const takenChars = [...new Set([this.selectedCharId, ...Array.from(this.peerPlayers.values()).map((p) => p.charId)].filter(Boolean))];
+    this.net.broadcastState((peerId) => {
+      const coop = this.peerPlayers.get(peerId);
+      const activeNodeId = coop && coop.charId !== this.selectedCharId ? coop.nodeId : this.currentNodeId;
+      const node = this.level.nodes[activeNodeId];
+      const dirs = {};
+      ['forward', 'back', 'left', 'right'].forEach((d) => {
+        const targetId = node?.links?.[d];
+        dirs[d] = targetId ? this.level.nodes[targetId].label : null;
+      });
+      return {
+        phase: this.phase,
+        levelNumber: this.level.levelNumber || 1,
+        selectedCharId: this.selectedCharId,
+        myCharId: coop ? coop.charId : (peerId === 'local-tab' ? this.selectedCharId : null),
+        takenChars,
+        locationLabel: node?.label || 'Castle Waimate',
+        dirs,
+        score: Math.round(this.score),
+        timeLeft: Math.ceil(this.timeLeft),
+        familyFound: Math.max(0, this.foundIds.size - 1),
+        ringsCollected: this.ringsCollected,
+        totalRings: this.totalRings,
+        characters: CHARACTERS.map((c) => ({ id: c.id, name: c.name, role: c.role, photo: c.photo })),
+        levels: LEVELS.map((l) => ({ id: l.id, name: l.name, subtitle: l.subtitle, unlocked: l.unlocked })),
+      };
+    });
+  }
+
+  _updateCompass() {
+    let target = null;
+    if (this.phase === 'PLAY_FAMILY') {
+      const missing = CHARACTERS.find((c) => !this.foundIds.has(c.id));
+      if (missing) target = this.level.nodes[missing.startNode]?.pos;
+    } else if (['PLAY_RINGS', 'PLAY_RANDOM', 'BOSS_SHOWDOWN'].includes(this.phase)) {
+      const firstId = this.world.crackerMeshes.keys().next().value;
+      if (firstId) target = this.level.nodes[firstId]?.pos;
+    } else if (this.phase === 'PLAY_FIREPIT') {
+      target = this.level.nodes.firepit?.pos;
+    }
+    this.world.pointCompass(this.playerPos, target);
+  }
+
+  _renderMinimap() {
+    const cv = this.el.minimap;
+    if (!cv || cv.classList.contains('hidden')) return;
+    const ctx = cv.getContext('2d');
+    ctx.clearRect(0, 0, cv.width, cv.height);
+    const toXY = (x, z) => [84 + x * 4.2, 84 + (z + 2) * 3.8];
+
+    // Draw nodes
+    Object.values(this.level.nodes).forEach((n) => {
+      const [mx, my] = toXY(n.pos[0], n.pos[2]);
+      ctx.beginPath();
+      ctx.arc(mx, my, 4.5, 0, Math.PI * 2);
+      ctx.fillStyle = this.world.isNodeRevealed(n.id) ? '#38bdf8' : '#334155';
+      ctx.fill();
     });
 
-    this.net.broadcastState({
-      phase: this.phase,
-      levelNumber: this.level.levelNumber || 1,
-      selectedCharId: this.selectedCharId,
-      locationLabel: node?.label || 'Castle Waimate',
-      dirs,
-      score: Math.round(this.score),
-      timeLeft: Math.ceil(this.timeLeft),
-      familyFound: Math.max(0, this.foundIds.size - 1),
-      ringsCollected: this.ringsCollected,
-      totalRings: this.totalRings,
-      characters: CHARACTERS.map((c) => ({ id: c.id, name: c.name, role: c.role, photo: c.photo })),
-      levels: LEVELS.map((l) => ({ id: l.id, name: l.name, subtitle: l.subtitle, unlocked: l.unlocked })),
+    // Draw Christmas Crackers (gold dots)
+    for (const id of this.world.crackerMeshes.keys()) {
+      const n = this.level.nodes[id];
+      if (!n) continue;
+      const [mx, my] = toXY(n.pos[0], n.pos[2]);
+      ctx.beginPath();
+      ctx.arc(mx, my, 4, 0, Math.PI * 2);
+      ctx.fillStyle = '#facc15';
+      ctx.fill();
+    }
+
+    // Draw Naughty Elves (red blips)
+    this.elves.forEach((e) => {
+      if (!e.userData.alive) return;
+      const [mx, my] = toXY(e.position.x, e.position.z);
+      ctx.beginPath();
+      ctx.arc(mx, my, 4.5, 0, Math.PI * 2);
+      ctx.fillStyle = '#ef4444';
+      ctx.fill();
     });
+
+    // Draw Fire Pit (orange)
+    const fp = this.level.nodes.firepit.pos;
+    const [fx, fy] = toXY(fp[0], fp[2]);
+    ctx.beginPath();
+    ctx.arc(fx, fy, 5.5, 0, Math.PI * 2);
+    ctx.fillStyle = '#f97316';
+    ctx.fill();
+
+    // Draw primary player (bright green pulse)
+    const [px, py] = toXY(this.playerPos.x, this.playerPos.z);
+    ctx.beginPath();
+    ctx.arc(px, py, 6, 0, Math.PI * 2);
+    ctx.fillStyle = '#4ade80';
+    ctx.fill();
+    ctx.strokeStyle = '#ffffff';
+    ctx.lineWidth = 2;
+    ctx.stroke();
   }
 
   _updateElvesAndStormy(dt) {
@@ -907,11 +1070,13 @@ class CastleWaimateEngine {
     this.world.update(dt, this.elapsed);
 
     if (['PLAY_FAMILY', 'PLAY_RINGS', 'PLAY_FIREPIT', 'PLAY_RANDOM', 'BOSS_SHOWDOWN'].includes(this.phase) && this.selectedCharId) {
+      if (this.speedBoostTimer > 0) this.speedBoostTimer = Math.max(0, this.speedBoostTimer - dt);
+      const walkSpeed = this.speedBoostTimer > 0 ? 15.5 : 8.5;
       const player = this.people.get(this.selectedCharId);
       const dist = this.playerPos.distanceTo(this.playerTarget);
       if (dist > 0.08) {
         const dir = this.playerTarget.clone().sub(this.playerPos).normalize();
-        const step = Math.min(dist, dt * 8.5);
+        const step = Math.min(dist, dt * walkSpeed);
         this.playerPos.addScaledVector(dir, step);
         player.rotation.y = Math.atan2(dir.x, dir.z);
         animatePerson(player, dt, 'walk', this.elapsed);
@@ -921,10 +1086,29 @@ class CastleWaimateEngine {
       }
       player.position.copy(this.playerPos);
 
+      // Update any Co-Op players controlled by additional phones!
+      const coopChars = new Set();
+      for (const coop of this.peerPlayers.values()) {
+        if (coop.charId === this.selectedCharId) continue;
+        coopChars.add(coop.charId);
+        const cp = this.people.get(coop.charId);
+        if (!cp) continue;
+        const cd = coop.pos.distanceTo(coop.target);
+        if (cd > 0.08) {
+          const v = coop.target.clone().sub(coop.pos).normalize();
+          coop.pos.addScaledVector(v, Math.min(cd, dt * walkSpeed));
+          cp.rotation.y = Math.atan2(v.x, v.z);
+          animatePerson(cp, dt, 'walk', this.elapsed);
+        } else {
+          animatePerson(cp, dt, 'idle', this.elapsed);
+        }
+        cp.position.copy(coop.pos);
+      }
+
       let followIdx = 1;
       CHARACTERS.forEach((def) => {
         const p = this.people.get(def.id);
-        if (!p || def.id === this.selectedCharId) return;
+        if (!p || def.id === this.selectedCharId || coopChars.has(def.id)) return;
         if (this.foundIds.has(def.id)) {
           const offset = new THREE.Vector3(Math.sin(followIdx * 1.4) * 1.6, 0, 1.4 + followIdx * 1.15);
           const target = this.playerPos.clone().add(offset);
@@ -946,6 +1130,8 @@ class CastleWaimateEngine {
       if (this.phase === 'PLAY_RANDOM' || this.phase === 'BOSS_SHOWDOWN') {
         this._updateElvesAndStormy(dt);
       }
+      this._updateCompass();
+      this._renderMinimap();
 
       if (this.cinematicZoom > 0) this.cinematicZoom = Math.max(0, this.cinematicZoom - dt * 1.4);
       const zoomPull = this.cinematicZoom * 2.8;
