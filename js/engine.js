@@ -723,7 +723,7 @@ class CastleWaimateEngine {
       BOSS_SHOWDOWN: `LEVEL 10 BOSS GOBLIN · Grab 10 Crackers & Unleash MEGA STORMY!`,
       FINALE_CRACKERS: '🧨 Throwing all 10 Christmas Crackers on the Fire Pit -> Fireworks Show!',
       FINALE_ARRIVAL: 'Look up! Uncle Nikko arrives in the White Pearl 2005 Skyline!',
-      FINALE_PARTY: 'Merry Christmas! Techno Party, Fireworks & Stormy! (Tap Next Level for Elf Hunt!)',
+      FINALE_PARTY: 'Techno Party, Fireworks & Stormy! (Tap Next Level for Elf Hunt!)',
       TIME_UP: 'Time Up! Tap Next Level or Restart on Controller!',
     };
     this.el.objectiveText.textContent = objMap[this.phase] || '';
