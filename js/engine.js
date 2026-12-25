@@ -157,6 +157,39 @@ class CastleWaimateEngine {
     this.el.scoresBtn.addEventListener('click', () => this.toggleScoreboard(true));
     this.el.scoresClose.addEventListener('click', () => this.toggleScoreboard(false));
 
+    // Cast to TV button (Google Cast SDK -> W3C Presentation API -> Smart View / Cast Guide fallback)
+    window.__onGCastApiAvailable = (isAvailable) => {
+      if (isAvailable && window.cast?.framework) {
+        try {
+          window.cast.framework.CastContext.getInstance().setOptions({
+            receiverApplicationId: window.chrome.cast.media.DEFAULT_MEDIA_RECEIVER_APP_ID,
+            autoJoinPolicy: window.chrome.cast.AutoJoinPolicy.ORIGIN_SCOPED,
+          });
+        } catch {}
+      }
+    };
+    const triggerCast = async () => {
+      if (window.cast?.framework) {
+        try {
+          await window.cast.framework.CastContext.getInstance().requestSession();
+          return;
+        } catch {}
+      }
+      if (typeof window.PresentationRequest === 'function') {
+        try {
+          const req = new window.PresentationRequest([window.location.href]);
+          await req.start();
+          return;
+        } catch {}
+      }
+      document.getElementById('cast-overlay')?.classList.remove('hidden');
+    };
+    document.getElementById('btn-cast-boot')?.addEventListener('click', triggerCast);
+    document.getElementById('btn-cast-hud')?.addEventListener('click', triggerCast);
+    document.getElementById('btn-close-cast')?.addEventListener('click', () => {
+      document.getElementById('cast-overlay')?.classList.add('hidden');
+    });
+
     document.querySelectorAll('[data-dir]').forEach((btn) => {
       btn.addEventListener('click', () => this.handleCommand('solo', { action: 'move', dir: btn.dataset.dir }));
     });
