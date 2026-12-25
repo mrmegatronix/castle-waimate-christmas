@@ -23,6 +23,7 @@ export class CastleWaimateWorld {
     this.fairyBulbs = [];
     this.swingPivot = null;
     this.fireworks = [];
+    this.thrownCrackers = [];
     this.rainPoints = null;
     this.starsPoints = null;
     this.motesPoints = null;
@@ -138,47 +139,47 @@ export class CastleWaimateWorld {
   }
 
   _buildProperty() {
-    // Lawn
+    // Expanded Castle Waimate Lawn
     const lawn = new THREE.Mesh(
-      new THREE.PlaneGeometry(46, 52),
+      new THREE.PlaneGeometry(78, 84),
       new THREE.MeshStandardMaterial({ color: 0x2f7135, roughness: 0.92 })
     );
     lawn.rotation.x = -Math.PI / 2;
-    lawn.position.set(0, 0, -2);
+    lawn.position.set(0, 0, -8);
     lawn.receiveShadow = true;
     this.scene.add(lawn);
 
     // Waimate Sports Reserve / Cricket Oval behind property
     const oval = new THREE.Mesh(
-      new THREE.PlaneGeometry(140, 60),
+      new THREE.PlaneGeometry(220, 90),
       new THREE.MeshStandardMaterial({ color: 0x3b803d, roughness: 0.95 })
     );
     oval.rotation.x = -Math.PI / 2;
-    oval.position.set(0, -0.04, -56);
+    oval.position.set(0, -0.04, -84);
     this.scene.add(oval);
     const pitch = new THREE.Mesh(
-      new THREE.PlaneGeometry(3.2, 16),
+      new THREE.PlaneGeometry(3.8, 18),
       new THREE.MeshStandardMaterial({ color: 0xc2b280, roughness: 0.9 })
     );
     pitch.rotation.x = -Math.PI / 2;
-    pitch.position.set(14, -0.02, -42);
+    pitch.position.set(16, -0.02, -56);
     this.scene.add(pitch);
 
-    // Hughes Street asphalt + kerb + footpath
+    // Road asphalt + kerb + footpath (wider boundaries)
     const road = new THREE.Mesh(
-      new THREE.PlaneGeometry(120, 9),
+      new THREE.PlaneGeometry(200, 11),
       new THREE.MeshStandardMaterial({ color: 0x334155, roughness: 0.9 })
     );
     road.rotation.x = -Math.PI / 2;
-    road.position.set(0, 0.02, 20.5);
+    road.position.set(0, 0.02, 21.5);
     this.scene.add(road);
 
     const path = new THREE.Mesh(
-      new THREE.PlaneGeometry(60, 2.2),
+      new THREE.PlaneGeometry(140, 2.4),
       new THREE.MeshStandardMaterial({ color: 0x94a3b8, roughness: 0.85 })
     );
     path.rotation.x = -Math.PI / 2;
-    path.position.set(0, 0.03, 15.2);
+    path.position.set(0, 0.03, 15.4);
     this.scene.add(path);
 
     // Driveway & stepping stones
@@ -216,13 +217,15 @@ export class CastleWaimateWorld {
       this.scene.add(h, top);
     });
 
-    // Timber boundary fencing (west & back)
+    // Expanded timber boundary fencing (west, east & far back)
     const fenceMat = new THREE.MeshStandardMaterial({ color: 0x7c5c3e, roughness: 0.9 });
-    const backFence = new THREE.Mesh(new THREE.BoxGeometry(44, 1.7, 0.2), fenceMat);
-    backFence.position.set(0, 0.85, -24.5);
-    const westFence = new THREE.Mesh(new THREE.BoxGeometry(0.2, 1.7, 38), fenceMat);
-    westFence.position.set(-19, 0.85, -5.5);
-    this.scene.add(backFence, westFence);
+    const backFence = new THREE.Mesh(new THREE.BoxGeometry(64, 1.8, 0.24), fenceMat);
+    backFence.position.set(0, 0.9, -34.5);
+    const westFence = new THREE.Mesh(new THREE.BoxGeometry(0.24, 1.8, 50), fenceMat);
+    westFence.position.set(-31, 0.9, -9.5);
+    const eastFence = new THREE.Mesh(new THREE.BoxGeometry(0.24, 1.8, 50), fenceMat);
+    eastFence.position.set(31, 0.9, -9.5);
+    this.scene.add(backFence, westFence, eastFence);
 
     // Mailbox #3
     const post = new THREE.Mesh(new THREE.BoxGeometry(0.14, 1.1, 0.14), new THREE.MeshStandardMaterial({ color: 0x78350f }));
@@ -545,12 +548,14 @@ export class CastleWaimateWorld {
     fpRing.position.set(fpX, 0.04, fpZ);
     this.scene.add(fpRing);
 
-    // Boundary Trees
-    [[-18, -16], [-17, -23], [-8, -24.5], [10, -24.5], [17, -18], [18, -8], [18, 6]].forEach(([tx, tz]) => {
-      const tr = new THREE.Mesh(new THREE.CylinderGeometry(0.35, 0.5, 3.4, 7), new THREE.MeshStandardMaterial({ color: 0x5c3a21 }));
-      tr.position.set(tx, 1.7, tz);
-      const cn = new THREE.Mesh(new THREE.ConeGeometry(2.4, 5.2, 8), new THREE.MeshStandardMaterial({ color: 0x14532d }));
-      cn.position.set(tx, 4.9, tz);
+    // Expanded Boundary Trees around spacious Castle Waimate property
+    [
+      [-28, -22], [-27, -31], [-14, -33], [14, -33], [27, -30], [28, -16], [28, -2], [28, 10], [-28, 8],
+    ].forEach(([tx, tz]) => {
+      const tr = new THREE.Mesh(new THREE.CylinderGeometry(0.4, 0.58, 3.8, 7), new THREE.MeshStandardMaterial({ color: 0x5c3a21 }));
+      tr.position.set(tx, 1.9, tz);
+      const cn = new THREE.Mesh(new THREE.ConeGeometry(2.8, 6.0, 8), new THREE.MeshStandardMaterial({ color: 0x14532d }));
+      cn.position.set(tx, 5.5, tz);
       this.scene.add(tr, cn);
     });
   }
@@ -666,6 +671,20 @@ export class CastleWaimateWorld {
     this.crackerMeshes.clear();
   }
 
+  throwCrackerToFire(startVec, fireVec, idx = 0) {
+    const redMat = new THREE.MeshStandardMaterial({ color: idx % 2 === 0 ? 0xdc2626 : 0x16a34a, emissive: 0x991b1b, emissiveIntensity: 0.45 });
+    const goldMat = new THREE.MeshStandardMaterial({ color: 0xfacc15, emissive: 0xb45309, emissiveIntensity: 0.5 });
+    const c = new THREE.Group();
+    const barrel = new THREE.Mesh(new THREE.CylinderGeometry(0.18, 0.18, 0.65, 10), redMat);
+    barrel.rotation.z = Math.PI / 2;
+    const band = new THREE.Mesh(new THREE.CylinderGeometry(0.2, 0.2, 0.16, 10), goldMat);
+    band.rotation.z = Math.PI / 2;
+    c.add(barrel, band);
+    c.position.copy(startVec);
+    this.scene.add(c);
+    this.thrownCrackers.push({ mesh: c, start: startVec.clone(), end: fireVec.clone(), t: 0 });
+  }
+
   launchFirework(x = (Math.random() - 0.5) * 26, y = 11 + Math.random() * 8, z = -18 + (Math.random() - 0.5) * 14) {
     const count = 76;
     const pos = new Float32Array(count * 3);
@@ -751,6 +770,22 @@ export class CastleWaimateWorld {
         attr.setY(i, y);
       }
       attr.needsUpdate = true;
+    }
+
+    // Animate thrown Christmas crackers arcing into the fire pit -> fireworks burst!
+    for (let i = this.thrownCrackers.length - 1; i >= 0; i--) {
+      const tc = this.thrownCrackers[i];
+      tc.t += dt * 1.45;
+      if (tc.t >= 1) {
+        this.scene.remove(tc.mesh);
+        this.thrownCrackers.splice(i, 1);
+        this.launchFirework(tc.end.x + (Math.random() - 0.5) * 10, 8 + Math.random() * 6, tc.end.z + (Math.random() - 0.5) * 6);
+        continue;
+      }
+      tc.mesh.position.lerpVectors(tc.start, tc.end, tc.t);
+      tc.mesh.position.y += Math.sin(tc.t * Math.PI) * 3.8;
+      tc.mesh.rotation.x += dt * 10;
+      tc.mesh.rotation.y += dt * 8;
     }
 
     // Fireworks

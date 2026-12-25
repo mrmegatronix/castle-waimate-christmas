@@ -584,8 +584,10 @@ class CastleWaimateEngine {
   }
 
   startFinale() {
-    this.phase = 'FINALE_ARRIVAL';
+    this.phase = 'FINALE_CRACKERS';
     this.finaleTime = 0;
+    this.crackerThrowTimer = 0;
+    this.crackersThrownCount = 0;
     this.el.soloPad.classList.add('hidden');
     this.el.soloSicBtn?.classList.add('hidden');
     this.el.statTimer.classList.add('hidden');
@@ -599,12 +601,21 @@ class CastleWaimateEngine {
       p.userData.circlePos = new THREE.Vector3(fp[0] + Math.cos(ang) * 3.5, 0, fp[2] + Math.sin(ang) * 3.5);
     });
 
+    this.showToast('🧨 Everyone throws all 10 Christmas Crackers onto the Fire Pit! BOOM!! 🎆', 4000);
+    sound.playFound();
+    this._updateHUD();
+    this._broadcast();
+  }
+
+  _beginSkylineArrival() {
+    this.phase = 'FINALE_ARRIVAL';
+    this.finaleTime = 0;
     this.skylineRig = createSkylineSleigh();
     this.skylineRig.position.set(28, 22, -38);
     this.skylineRig.rotation.y = -0.75;
     this.world.scene.add(this.skylineRig);
 
-    this.showToast('Everyone is at the Fire Pit! Look up at the Waimate sky...!!', 4500);
+    this.showToast('🎆 The Fireworks summoned Uncle Nikko! Look up — White Pearl 2005 Skyline & Reindeer!!', 4500);
     sound.playFound();
     this._updateHUD();
     this._broadcast();
@@ -691,7 +702,8 @@ class CastleWaimateEngine {
       PLAY_FIREPIT: 'Level 1 · Gather at the Backyard Fire Pit!',
       PLAY_RANDOM: `Level ${this.level.levelNumber} · Grab 10 Crackers before time runs out! Sic Stormy on Elves!`,
       BOSS_SHOWDOWN: `LEVEL 10 BOSS GOBLIN · Grab 10 Crackers & Unleash MEGA STORMY!`,
-      FINALE_ARRIVAL: 'Look up! A White Pearl 2005 Skyline & Reindeer!',
+      FINALE_CRACKERS: '🧨 Throwing all 10 Christmas Crackers on the Fire Pit -> Fireworks Show!',
+      FINALE_ARRIVAL: 'Look up! Uncle Nikko arrives in the White Pearl 2005 Skyline!',
       FINALE_PARTY: 'Merry Christmas! Techno Party, Fireworks & Stormy! (Tap Next Level for Elf Hunt!)',
       TIME_UP: 'Time Up! Tap Next Level or Restart on Controller!',
     };
@@ -920,7 +932,7 @@ class CastleWaimateEngine {
       const zoomPull = this.cinematicZoom * 2.8;
       this.camPosTarget.set(this.playerPos.x * 0.78, 10.6 - zoomPull * 0.45, this.playerPos.z + 13.2 - zoomPull);
       this.camLookTarget.set(this.playerPos.x * 0.88, 1.5, this.playerPos.z - 1.8);
-    } else if (this.phase === 'FINALE_ARRIVAL' || this.phase === 'FINALE_PARTY') {
+    } else if (this.phase === 'FINALE_CRACKERS' || this.phase === 'FINALE_ARRIVAL' || this.phase === 'FINALE_PARTY') {
       const fp = new THREE.Vector3(0.5, 0, -17.5);
       CHARACTERS.forEach((def) => {
         const p = this.people.get(def.id);
@@ -929,6 +941,26 @@ class CastleWaimateEngine {
         p.lookAt(fp.x, 0, fp.z);
         animatePerson(p, dt, this.phase === 'FINALE_PARTY' ? 'dance' : 'idle', this.elapsed);
       });
+
+      if (this.phase === 'FINALE_CRACKERS') {
+        this.crackerThrowTimer += dt;
+        // Throw all 10 crackers sequentially from the family circle into the fire pit!
+        if (this.crackersThrownCount < 10 && this.crackerThrowTimer >= 0.28) {
+          this.crackerThrowTimer = 0;
+          const thrower = this.people.get(CHARACTERS[this.crackersThrownCount % CHARACTERS.length].id);
+          const startPos = thrower
+            ? thrower.position.clone().add(new THREE.Vector3(0, 1.4, 0))
+            : fp.clone().add(new THREE.Vector3(3, 1.4, 0));
+          this.world.throwCrackerToFire(startPos, fp.clone().add(new THREE.Vector3(0, 0.8, 0)), this.crackersThrownCount);
+          sound.playRing();
+          if (this.crackersThrownCount % 2 === 1) sound.playFirework();
+          this.crackersThrownCount++;
+        }
+        this.finaleTime += dt;
+        if (this.finaleTime >= 4.2) {
+          this._beginSkylineArrival();
+        }
+      }
 
       if (this.skylineRig) {
         this.finaleTime += dt;

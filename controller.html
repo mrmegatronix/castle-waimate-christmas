@@ -178,6 +178,9 @@
           btn.querySelector('.dir-label').textContent = dest || '—';
         });
         showView('play');
+      } else if (s.phase === 'FINALE_CRACKERS') {
+        waitMsg.textContent = 'Throwing Crackers on the Fire!! 🧨🎆';
+        showView('wait');
       } else if (s.phase === 'FINALE_ARRIVAL') {
         waitMsg.textContent = 'Look at the TV!! 🚗🦌🎄';
         showView('wait');
