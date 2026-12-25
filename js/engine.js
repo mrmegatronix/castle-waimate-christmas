@@ -71,7 +71,7 @@ class CastleWaimateEngine {
       bootOverlay: document.getElementById('boot-overlay'),
       startBtn: document.getElementById('btn-start-tv'),
       pairOverlay: document.getElementById('pair-overlay'),
-      qrCanvas: document.getElementById('qr-canvas'),
+      qrContainer: document.getElementById('qr-container'),
       roomCodeText: document.getElementById('room-code-text'),
       netStatus: document.getElementById('net-status'),
       soloBtn: document.getElementById('btn-solo-mode'),
@@ -103,6 +103,9 @@ class CastleWaimateEngine {
       sound.unlock();
       if ('wakeLock' in navigator) {
         try { await navigator.wakeLock.request('screen'); } catch {}
+      }
+      if (document.documentElement.requestFullscreen) {
+        try { await document.documentElement.requestFullscreen(); } catch {}
       }
       this.el.bootOverlay.classList.add('hidden');
       this.phase = 'PAIRING';
@@ -186,13 +189,29 @@ class CastleWaimateEngine {
     const base = new URL('controller.html', window.location.href).href;
     const isLocal = new URLSearchParams(location.search).get('local') === '1';
     const url = `${base}?room=${encodeURIComponent(this.roomCode)}${isLocal ? '&local=1' : ''}`;
-    if (window.QRCode && this.el.qrCanvas) {
-      window.QRCode.toCanvas(this.el.qrCanvas, url, {
-        width: 280,
-        margin: 3,
-        color: { dark: '#0f172a', light: '#ffffff' },
-      });
+    const box = this.el.qrContainer;
+    if (!box) return;
+    box.innerHTML = '';
+    if (typeof window.QRCode === 'function') {
+      try {
+        new window.QRCode(box, {
+          text: url,
+          width: 280,
+          height: 280,
+          colorDark: '#0f172a',
+          colorLight: '#ffffff',
+          correctLevel: window.QRCode.CorrectLevel.M,
+        });
+        return;
+      } catch {}
     }
+    // Guaranteed fallback QR image
+    const img = document.createElement('img');
+    img.width = 280;
+    img.height = 280;
+    img.alt = 'Controller QR Code';
+    img.src = `https://api.qrserver.com/v1/create-qr-code/?size=280x280&margin=10&data=${encodeURIComponent(url)}`;
+    box.appendChild(img);
   }
 
   _initNetwork() {

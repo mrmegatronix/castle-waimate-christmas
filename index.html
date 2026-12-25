@@ -13,9 +13,10 @@
     }
   </script>
   <script src="https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js"></script>
-  <script src="https://cdn.jsdelivr.net/npm/qrcode@1.5.4/build/qrcode.min.js"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
 </head>
 <body>
+  <div id="tv-stage">
   <canvas id="game-canvas"></canvas>
 
   <!-- Top 1080p HUD -->
@@ -64,9 +65,7 @@
     <div class="card">
       <h1>📱 Scan to Play</h1>
       <p class="sub">Scan this QR code with another Android phone to use as controller</p>
-      <div class="qr-wrap">
-        <canvas id="qr-canvas"></canvas>
-      </div>
+      <div class="qr-wrap" id="qr-container"></div>
       <div class="room-row">
         <span>Room Code:</span>
         <span class="room-code" id="room-code-text">----</span>
@@ -109,6 +108,7 @@
     <button class="secondary-btn" data-party="nextLevel" style="border-color:#facc15;color:#facc15;">▶ Next Level!</button>
   </div>
 
+  </div>
   <script type="module" src="js/engine.js"></script>
 </body>
 </html>

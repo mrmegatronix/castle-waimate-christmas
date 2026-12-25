@@ -7,16 +7,16 @@ export class CastleWaimateWorld {
     this.scene.background = new THREE.Color(0x0b1120);
     this.scene.fog = new THREE.FogExp2(0x0b1120, 0.022);
 
-    this.camera = new THREE.PerspectiveCamera(48, window.innerWidth / window.innerHeight, 0.1, 260);
+    this.camera = new THREE.PerspectiveCamera(48, 16 / 9, 0.1, 260);
     this.camera.position.set(0, 14, 26);
 
     this.renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
     this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
-    this.renderer.setSize(window.innerWidth, window.innerHeight);
     this.renderer.shadowMap.enabled = true;
     this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
     this.renderer.toneMappingExposure = 1.14;
+    this.resize();
 
     this.fireFlames = [];
     this.bbqSmoke = [];
@@ -40,11 +40,12 @@ export class CastleWaimateWorld {
   }
 
   resize() {
-    const w = window.innerWidth;
-    const h = window.innerHeight;
+    const stage = this.canvas.parentElement;
+    const w = stage ? stage.clientWidth : 1920;
+    const h = stage ? stage.clientHeight : 1080;
     this.camera.aspect = w / h;
     this.camera.updateProjectionMatrix();
-    this.renderer.setSize(w, h);
+    this.renderer.setSize(w, h, false);
   }
 
   _setupLights() {
