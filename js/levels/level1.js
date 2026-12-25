@@ -68,7 +68,7 @@ export const LEVELS = [
   {
     id: 'level1',
     name: 'Level 1: Christmas Adventure at Castle Waimate',
-    subtitle: 'Find the family, collect 10 golden rings & light up the fire pit!',
+    subtitle: 'Find the family, collect 10 Christmas crackers & light up the fire pit!',
     unlocked: true,
     // Coordinate convention: -Z = Forward (North/Backyard), +Z = Back (South/Hughes St), -X = Left (West), +X = Right (East)
     nodes: {
@@ -145,8 +145,8 @@ export const LEVELS = [
         links: { left: 'back_garden_west', back: 'bbq', right: 'back_lawn_east' },
       },
     },
-    // 10 Golden Rings placed across 10 distinct property nodes during Phase 2
-    ringNodes: [
+    // 10 Christmas Crackers placed across 10 distinct property nodes during Phase 2
+    crackerNodes: [
       'front_gate',
       'front_yard',
       'driveway_south',

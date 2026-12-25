@@ -24,7 +24,8 @@ class CastleWaimateEngine {
     this.people = new Map();
     this.foundIds = new Set();
     this.ringsCollected = 0;
-    this.totalRings = this.level.ringNodes.length;
+    this.totalRings = this.level.crackerNodes.length;
+    this.cinematicZoom = 0;
 
     // Finale actors
     this.skylineRig = null;
@@ -266,11 +267,23 @@ class CastleWaimateEngine {
     this.foundIds.add(this.selectedCharId);
 
     this.phase = 'PLAY_FAMILY';
+    this.world.setFinaleFogClear(false);
+    this.world.resetFogOfWar(this.currentNodeId, this.level.nodes);
+    this._syncFogVisibility();
     this.world.highlightCurrentNode(this.currentNodeId);
     this._updateHUD();
     this._updateSoloControls();
-    this.showToast(`Adventure started as ${playerDef.name}! Find the other 4 family members around 3 Hughes St!`, 5000);
+    this.showToast(`Adventure started as ${playerDef.name}! Explore the mist to find the family!`, 4800);
     this._broadcast();
+  }
+
+  _syncFogVisibility() {
+    CHARACTERS.forEach((def) => {
+      const p = this.people.get(def.id);
+      if (!p) return;
+      const revealed = this.foundIds.has(def.id) || this.world.isNodeRevealed(def.startNode);
+      p.visible = revealed;
+    });
   }
 
   moveToNode(nodeId) {
@@ -279,6 +292,8 @@ class CastleWaimateEngine {
     this.playerTarget.set(n.pos[0], 0, n.pos[2]);
     this.isMoving = true;
     sound.playStep();
+    this.world.revealNode(nodeId, this.level.nodes);
+    this._syncFogVisibility();
     this.world.highlightCurrentNode(nodeId);
     this._checkCurrentNodeEvents(false);
     this._updateHUD();
@@ -293,31 +308,34 @@ class CastleWaimateEngine {
         if (!this.foundIds.has(def.id) && def.startNode === this.currentNodeId) {
           this.foundIds.add(def.id);
           newlyFound = true;
+          this.cinematicZoom = 1.6;
           sound.playFound();
           this.showToast(def.foundQuote, 4200);
         }
       });
+      this._syncFogVisibility();
 
       if (newlyFound && this.foundIds.size === CHARACTERS.length) {
         this.phase = 'PLAY_RINGS';
-        this.world.spawnRings(this.level.ringNodes, this.level.nodes);
+        this.world.spawnCrackers(this.level.crackerNodes, this.level.nodes);
         setTimeout(() => {
-          this.showToast('All family found! Now collect all 10 Golden Rings around the property!', 5000);
+          this.showToast('All family found! Now collect all 10 Christmas Crackers around 3 Hughes St!', 5000);
           this._updateHUD();
           this._broadcast();
         }, 1600);
       }
     } else if (this.phase === 'PLAY_RINGS') {
-      if (this.world.collectRing(this.currentNodeId)) {
+      if (this.world.collectCracker(this.currentNodeId)) {
         this.ringsCollected++;
+        this.cinematicZoom = 0.8;
         sound.playRing();
-        this.showToast(`Golden Ring ${this.ringsCollected} / ${this.totalRings} collected!`, 2200);
+        this.showToast(`Christmas Cracker ${this.ringsCollected} / ${this.totalRings} collected! 🧨`, 2200);
         if (this.ringsCollected >= this.totalRings) {
           this.phase = 'PLAY_FIREPIT';
-          this.showToast('All 10 Golden Rings found! Gather everyone at the Backyard Fire Pit!', 5500);
+          this.showToast('All 10 Christmas Crackers found! Gather everyone at the Backyard Fire Pit!', 5500);
         }
       } else if (manual) {
-        this.showToast('Look for the spinning Golden Rings around 3 Hughes Street!', 2200);
+        this.showToast('Look for the spinning Christmas Crackers around 3 Hughes Street!', 2200);
       }
     } else if (this.phase === 'PLAY_FIREPIT') {
       if (this.currentNodeId === this.level.firepitNode) {
@@ -332,6 +350,8 @@ class CastleWaimateEngine {
     this.phase = 'FINALE_ARRIVAL';
     this.finaleTime = 0;
     this.el.soloPad.classList.add('hidden');
+    this.world.setFinaleFogClear(true);
+    for (const p of this.people.values()) p.visible = true;
 
     // Arrange all 5 family members in a circle around the backyard fire pit!
     const fp = this.level.nodes.firepit.pos;
@@ -373,6 +393,8 @@ class CastleWaimateEngine {
     this.world.scene.add(this.stormy);
 
     this.phase = 'FINALE_PARTY';
+    clearTimeout(this._toastTimer);
+    this.el.toast.classList.add('hidden');
     this.el.finaleBanner.classList.remove('hidden');
     if (this.soloMode) this.el.soloParty.classList.remove('hidden');
 
@@ -409,7 +431,7 @@ class CastleWaimateEngine {
     this.el.locationBadge.textContent = `📍 ${node ? node.label : 'Castle Waimate'}`;
     const othersFound = Math.max(0, this.foundIds.size - 1);
     this.el.statFamily.textContent = `👨‍👩‍👧‍👦 Family ${othersFound}/4`;
-    this.el.statRings.textContent = `💍 Rings ${this.ringsCollected}/${this.totalRings}`;
+    this.el.statRings.textContent = `🧨 Crackers ${this.ringsCollected}/${this.totalRings}`;
 
     const objMap = {
       BOOT: 'Tap Start to wake TV & Audio',
@@ -417,9 +439,9 @@ class CastleWaimateEngine {
       SELECT_CHAR: 'Pick Your Character on Phone',
       SELECT_LEVEL: 'Choose Level 1 to Begin',
       PLAY_FAMILY: `Find all family members (${othersFound}/4)`,
-      PLAY_RINGS: `Collect 10 Golden Rings (${this.ringsCollected}/10)`,
+      PLAY_RINGS: `Collect 10 Christmas Crackers (${this.ringsCollected}/10)`,
       PLAY_FIREPIT: 'Gather at the Backyard Fire Pit!',
-      FINALE_ARRIVAL: 'Look up! A White Nissan Skyline & Reindeer!',
+      FINALE_ARRIVAL: 'Look up! A White Pearl 2005 Skyline & Reindeer!',
       FINALE_PARTY: 'Merry Christmas! Dance, Fireworks & Stormy!',
     };
     this.el.objectiveText.textContent = objMap[this.phase] || '';
@@ -508,9 +530,11 @@ class CastleWaimateEngine {
         }
       });
 
-      // Smooth North-facing follow camera (keeps Left/Right/Forward/Back 100% consistent!)
-      this.camPosTarget.set(this.playerPos.x * 0.72, 12.2, this.playerPos.z + 14.5);
-      this.camLookTarget.set(this.playerPos.x * 0.85, 1.4, this.playerPos.z - 2.0);
+      // Cinematic follow camera with smooth discovery dolly-in
+      if (this.cinematicZoom > 0) this.cinematicZoom = Math.max(0, this.cinematicZoom - dt * 1.4);
+      const zoomPull = this.cinematicZoom * 2.8;
+      this.camPosTarget.set(this.playerPos.x * 0.78, 10.6 - zoomPull * 0.45, this.playerPos.z + 13.2 - zoomPull);
+      this.camLookTarget.set(this.playerPos.x * 0.88, 1.5, this.playerPos.z - 1.8);
     } else if (this.phase === 'FINALE_ARRIVAL' || this.phase === 'FINALE_PARTY') {
       const fp = new THREE.Vector3(0.5, 0, -17.5);
       // Move family into circle around fire pit & dance!
@@ -594,10 +618,15 @@ class CastleWaimateEngine {
         }
       }
 
-      // Sweeping celebratory camera around the Fire Pit & Skyline
-      const camAng = Math.sin(this.elapsed * 0.28) * 0.55;
-      this.camPosTarget.set(fp.x + Math.sin(camAng) * 14.5 + 2.0, 7.6, fp.z + Math.cos(camAng) * 13.5);
-      this.camLookTarget.set(fp.x + 2.0, 1.8, fp.z);
+      // Dramatic cinematic camera: low-angle sky tracking on arrival -> sweeping hero orbit at fire pit
+      if (this.phase === 'FINALE_ARRIVAL' && this.skylineRig) {
+        this.camPosTarget.set(fp.x - 6.5, 4.6, fp.z + 12.5);
+        this.camLookTarget.copy(this.skylineRig.position).lerp(fp, 0.35);
+      } else {
+        const camAng = Math.sin(this.elapsed * 0.32) * 0.62;
+        this.camPosTarget.set(fp.x + Math.sin(camAng) * 13.5 + 1.8, 6.4 + Math.sin(this.elapsed * 0.45) * 0.8, fp.z + Math.cos(camAng) * 12.2);
+        this.camLookTarget.set(fp.x + 1.8, 1.8, fp.z);
+      }
     } else {
       // Gentle scenic orbit over Castle Waimate before game starts
       const a = this.elapsed * 0.14;

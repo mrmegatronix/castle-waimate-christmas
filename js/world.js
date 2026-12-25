@@ -5,9 +5,9 @@ export class CastleWaimateWorld {
     this.canvas = canvas;
     this.scene = new THREE.Scene();
     this.scene.background = new THREE.Color(0x0b1120);
-    this.scene.fog = new THREE.FogExp2(0x0b1120, 0.011);
+    this.scene.fog = new THREE.FogExp2(0x0b1120, 0.022);
 
-    this.camera = new THREE.PerspectiveCamera(50, window.innerWidth / window.innerHeight, 0.1, 260);
+    this.camera = new THREE.PerspectiveCamera(48, window.innerWidth / window.innerHeight, 0.1, 260);
     this.camera.position.set(0, 14, 26);
 
     this.renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
@@ -16,16 +16,20 @@ export class CastleWaimateWorld {
     this.renderer.shadowMap.enabled = true;
     this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
-    this.renderer.toneMappingExposure = 1.08;
+    this.renderer.toneMappingExposure = 1.14;
 
     this.fireFlames = [];
     this.bbqSmoke = [];
+    this.fairyBulbs = [];
     this.swingPivot = null;
     this.fireworks = [];
     this.rainPoints = null;
     this.starsPoints = null;
-    this.ringMeshes = new Map();
+    this.motesPoints = null;
+    this.crackerMeshes = new Map();
     this.nodePads = new Map();
+    this.fogShrouds = new Map();
+    this.revealedNodes = new Set();
 
     this._setupLights();
     this._setupSkyAndWeather();
@@ -43,10 +47,10 @@ export class CastleWaimateWorld {
   }
 
   _setupLights() {
-    this.ambient = new THREE.HemisphereLight(0xbae6fd, 0x1e3a1e, 0.65);
+    this.ambient = new THREE.HemisphereLight(0xf1f5f9, 0x1e3a24, 1.0);
     this.scene.add(this.ambient);
 
-    this.sun = new THREE.DirectionalLight(0xfff7ed, 1.05);
+    this.sun = new THREE.DirectionalLight(0xfff7ed, 1.3);
     this.sun.position.set(22, 34, 18);
     this.sun.castShadow = true;
     this.sun.shadow.mapSize.set(1024, 1024);
@@ -56,30 +60,52 @@ export class CastleWaimateWorld {
     this.sun.shadow.camera.bottom = -28;
     this.scene.add(this.sun);
 
-    this.fireLight = new THREE.PointLight(0xff7a18, 3.2, 18);
-    this.fireLight.position.set(0.5, 1.6, -17.5);
+    // Cinematic warm accent lights
+    this.fireLight = new THREE.PointLight(0xff7a18, 4.2, 20);
+    this.fireLight.position.set(0.5, 1.8, -17.5);
     this.scene.add(this.fireLight);
 
-    this.kitchenLight = new THREE.PointLight(0xfef08a, 2.2, 12);
-    this.kitchenLight.position.set(-1.5, 2.8, -1.2);
+    this.kitchenLight = new THREE.PointLight(0xfef08a, 2.8, 14);
+    this.kitchenLight.position.set(-1.0, 2.8, -1.2);
     this.scene.add(this.kitchenLight);
+
+    this.porchLight = new THREE.PointLight(0xfde68a, 2.0, 12);
+    this.porchLight.position.set(-1.5, 2.9, 5.2);
+    this.scene.add(this.porchLight);
+
+    this.garageLight = new THREE.PointLight(0xe0f2fe, 2.4, 13);
+    this.garageLight.position.set(10.5, 2.9, 1.2);
+    this.scene.add(this.garageLight);
   }
 
   _setupSkyAndWeather() {
-    // Stars
+    // Twinkling stars
     const starGeo = new THREE.BufferGeometry();
-    const starPos = new Float32Array(450 * 3);
-    for (let i = 0; i < 450; i++) {
+    const starPos = new Float32Array(500 * 3);
+    for (let i = 0; i < 500; i++) {
       starPos[i * 3] = (Math.random() - 0.5) * 180;
-      starPos[i * 3 + 1] = 22 + Math.random() * 55;
+      starPos[i * 3 + 1] = 20 + Math.random() * 55;
       starPos[i * 3 + 2] = (Math.random() - 0.5) * 180;
     }
     starGeo.setAttribute('position', new THREE.BufferAttribute(starPos, 3));
-    this.starsMat = new THREE.PointsMaterial({ color: 0xffffff, size: 0.45, transparent: true, opacity: 0.6 });
+    this.starsMat = new THREE.PointsMaterial({ color: 0xffffff, size: 0.5, transparent: true, opacity: 0.65 });
     this.starsPoints = new THREE.Points(starGeo, this.starsMat);
     this.scene.add(this.starsPoints);
 
-    // Rain particle field (visibility driven by live Waimate weather)
+    // Cinematic floating golden Christmas fireflies / dust motes
+    const moteGeo = new THREE.BufferGeometry();
+    const motePos = new Float32Array(120 * 3);
+    for (let i = 0; i < 120; i++) {
+      motePos[i * 3] = (Math.random() - 0.5) * 38;
+      motePos[i * 3 + 1] = 0.8 + Math.random() * 6.5;
+      motePos[i * 3 + 2] = (Math.random() - 0.5) * 42 - 4;
+    }
+    moteGeo.setAttribute('position', new THREE.BufferAttribute(motePos, 3));
+    this.motesMat = new THREE.PointsMaterial({ color: 0xfef08a, size: 0.24, transparent: true, opacity: 0.65 });
+    this.motesPoints = new THREE.Points(moteGeo, this.motesMat);
+    this.scene.add(this.motesPoints);
+
+    // Rain particles
     const rainGeo = new THREE.BufferGeometry();
     const rainPos = new Float32Array(500 * 3);
     for (let i = 0; i < 500; i++) {
@@ -104,21 +130,28 @@ export class CastleWaimateWorld {
     this.rainMat.opacity = weather.rain > 0 ? Math.min(0.75, weather.rain * 0.85) : 0;
   }
 
+  setFinaleFogClear(clear) {
+    this.scene.fog.density = clear ? 0.008 : 0.022;
+    if (clear) {
+      for (const id of this.fogShrouds.keys()) this.revealedNodes.add(id);
+    }
+  }
+
   _buildProperty() {
-    // Ground lawn (3 Hughes Street)
+    // Lawn
     const lawn = new THREE.Mesh(
       new THREE.PlaneGeometry(46, 52),
-      new THREE.MeshStandardMaterial({ color: 0x2d6a32, roughness: 0.92 })
+      new THREE.MeshStandardMaterial({ color: 0x2f7135, roughness: 0.92 })
     );
     lawn.rotation.x = -Math.PI / 2;
     lawn.position.set(0, 0, -2);
     lawn.receiveShadow = true;
     this.scene.add(lawn);
 
-    // Waimate Sports Reserve / Cricket Oval behind the back fence (from satellite map!)
+    // Waimate Sports Reserve / Cricket Oval behind property
     const oval = new THREE.Mesh(
       new THREE.PlaneGeometry(140, 60),
-      new THREE.MeshStandardMaterial({ color: 0x3a7d3b, roughness: 0.95 })
+      new THREE.MeshStandardMaterial({ color: 0x3b803d, roughness: 0.95 })
     );
     oval.rotation.x = -Math.PI / 2;
     oval.position.set(0, -0.04, -56);
@@ -131,7 +164,7 @@ export class CastleWaimateWorld {
     pitch.position.set(14, -0.02, -42);
     this.scene.add(pitch);
 
-    // Hughes Street asphalt + footpath (South frontage)
+    // Hughes Street asphalt + kerb + footpath
     const road = new THREE.Mesh(
       new THREE.PlaneGeometry(120, 9),
       new THREE.MeshStandardMaterial({ color: 0x334155, roughness: 0.9 })
@@ -148,201 +181,279 @@ export class CastleWaimateWorld {
     path.position.set(0, 0.03, 15.2);
     this.scene.add(path);
 
-    // Driveway leading to Garage (East side)
+    // Driveway & stepping stones
     const driveway = new THREE.Mesh(
-      new THREE.PlaneGeometry(5.2, 16.5),
-      new THREE.MeshStandardMaterial({ color: 0x64748b, roughness: 0.88 })
+      new THREE.PlaneGeometry(5.6, 17.0),
+      new THREE.MeshStandardMaterial({ color: 0x64748b, roughness: 0.86 })
     );
     driveway.rotation.x = -Math.PI / 2;
-    driveway.position.set(9.2, 0.03, 8.2);
+    driveway.position.set(9.0, 0.03, 8.2);
     driveway.receiveShadow = true;
     this.scene.add(driveway);
 
-    // Iconic Tall Green Front Hedge along Hughes Street (with gate + driveway gaps)
-    const hedgeMat = new THREE.MeshStandardMaterial({ color: 0x1f5c28, roughness: 0.95 });
+    // Stepping stones from gate to front porch
+    const stoneMat = new THREE.MeshStandardMaterial({ color: 0xb0a99f, roughness: 0.9 });
+    for (let i = 0; i < 6; i++) {
+      const st = new THREE.Mesh(new THREE.CylinderGeometry(0.45, 0.48, 0.06, 8), stoneMat);
+      st.position.set(-0.2 - i * 0.22, 0.03, 13.0 - i * 1.35);
+      this.scene.add(st);
+    }
+
+    // Iconic Tall Green Front Hedge with layered leafy top
+    const hedgeMat = new THREE.MeshStandardMaterial({ color: 0x1e5c27, roughness: 0.95 });
+    const hedgeTopMat = new THREE.MeshStandardMaterial({ color: 0x267031, roughness: 0.92 });
     [
       [-10.5, 1.15, 13.5, 16.5],
-      [3.6, 1.15, 13.5, 4.2],
+      [3.3, 1.15, 13.5, 3.8],
       [15.8, 1.15, 13.5, 7.2],
     ].forEach(([x, y, z, w]) => {
-      const h = new THREE.Mesh(new THREE.BoxGeometry(w, 2.3, 1.25), hedgeMat);
+      const h = new THREE.Mesh(new THREE.BoxGeometry(w, 2.2, 1.25), hedgeMat);
       h.position.set(x, y, z);
       h.castShadow = true;
       h.receiveShadow = true;
-      this.scene.add(h);
+      const top = new THREE.Mesh(new THREE.BoxGeometry(w + 0.15, 0.35, 1.38), hedgeTopMat);
+      top.position.set(x, y + 1.15, z);
+      this.scene.add(h, top);
     });
+
+    // Timber boundary fencing (west & back)
+    const fenceMat = new THREE.MeshStandardMaterial({ color: 0x7c5c3e, roughness: 0.9 });
+    const backFence = new THREE.Mesh(new THREE.BoxGeometry(44, 1.7, 0.2), fenceMat);
+    backFence.position.set(0, 0.85, -24.5);
+    const westFence = new THREE.Mesh(new THREE.BoxGeometry(0.2, 1.7, 38), fenceMat);
+    westFence.position.set(-19, 0.85, -5.5);
+    this.scene.add(backFence, westFence);
 
     // Mailbox #3
     const post = new THREE.Mesh(new THREE.BoxGeometry(0.14, 1.1, 0.14), new THREE.MeshStandardMaterial({ color: 0x78350f }));
-    post.position.set(1.5, 0.55, 13.8);
+    post.position.set(1.3, 0.55, 13.8);
     const box = new THREE.Mesh(new THREE.BoxGeometry(0.45, 0.32, 0.52), new THREE.MeshStandardMaterial({ color: 0xe2e8f0 }));
-    box.position.set(1.5, 1.18, 13.8);
+    box.position.set(1.3, 1.18, 13.8);
     this.scene.add(post, box);
 
-    // === HOUSE: 3 Hughes Street (Cream Weatherboard + Green Roof + Open Kitchen View) ===
-    const wallMat = new THREE.MeshStandardMaterial({ color: 0xf5f0e1, roughness: 0.78 });
-    const roofMat = new THREE.MeshStandardMaterial({ color: 0x2f5d46, roughness: 0.7 });
+    // === DETAILED HOUSE: 3 Hughes Street (Weatherboard + Trim + Glowing Windows + Open Kitchen) ===
+    const wallMat = new THREE.MeshStandardMaterial({ color: 0xf7f2e4, roughness: 0.75 });
+    const trimMat = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.5 });
+    const roofMat = new THREE.MeshStandardMaterial({ color: 0x2c5e44, roughness: 0.65 });
     const floorMat = new THREE.MeshStandardMaterial({ color: 0xd6c3a5, roughness: 0.8 });
+    const warmWindowMat = new THREE.MeshBasicMaterial({ color: 0xfef08a });
 
-    // House floor slab
-    const hFloor = new THREE.Mesh(new THREE.BoxGeometry(11.6, 0.25, 9.2), floorMat);
-    hFloor.position.set(-1.5, 0.12, -0.4);
+    const hFloor = new THREE.Mesh(new THREE.BoxGeometry(11.8, 0.28, 9.4), floorMat);
+    hFloor.position.set(-1.5, 0.14, -0.4);
     hFloor.receiveShadow = true;
     this.scene.add(hFloor);
 
-    // Left/West wing (enclosed)
-    const westWing = new THREE.Mesh(new THREE.BoxGeometry(4.4, 3.2, 9.0), wallMat);
-    westWing.position.set(-5.0, 1.75, -0.4);
+    // West wing with weatherboard horizontal trim bands & glowing windows
+    const westWing = new THREE.Mesh(new THREE.BoxGeometry(4.5, 3.3, 9.0), wallMat);
+    westWing.position.set(-5.0, 1.8, -0.4);
     westWing.castShadow = true;
     westWing.receiveShadow = true;
     this.scene.add(westWing);
 
-    // Kitchen side walls (open top/front archway so Melissa is clearly visible inside!)
-    const kEastWall = new THREE.Mesh(new THREE.BoxGeometry(0.3, 3.2, 8.8), wallMat);
-    kEastWall.position.set(4.15, 1.75, -0.4);
-    const kFrontL = new THREE.Mesh(new THREE.BoxGeometry(2.0, 3.2, 0.3), wallMat);
-    kFrontL.position.set(-1.8, 1.75, 4.05);
-    const kFrontR = new THREE.Mesh(new THREE.BoxGeometry(2.0, 3.2, 0.3), wallMat);
-    kFrontR.position.set(3.2, 1.75, 4.05);
+    // Horizontal weatherboard accent strips on front facade
+    for (let wy = 0.6; wy <= 3.1; wy += 0.5) {
+      const strip = new THREE.Mesh(new THREE.BoxGeometry(4.6, 0.05, 0.08), trimMat);
+      strip.position.set(-5.0, wy, 4.12);
+      this.scene.add(strip);
+    }
+
+    // Framed glowing bay window on front facade
+    const winFrame = new THREE.Mesh(new THREE.BoxGeometry(2.1, 1.35, 0.18), trimMat);
+    winFrame.position.set(-5.0, 1.85, 4.12);
+    const winGlass = new THREE.Mesh(new THREE.BoxGeometry(1.85, 1.1, 0.22), warmWindowMat);
+    winGlass.position.set(-5.0, 1.85, 4.13);
+    const winMullion = new THREE.Mesh(new THREE.BoxGeometry(0.08, 1.15, 0.24), trimMat);
+    winMullion.position.set(-5.0, 1.85, 4.14);
+    this.scene.add(winFrame, winGlass, winMullion);
+
+    // Brick chimney on roof
+    const chimney = new THREE.Mesh(new THREE.BoxGeometry(0.95, 2.2, 0.95), new THREE.MeshStandardMaterial({ color: 0x991b1b, roughness: 0.9 }));
+    chimney.position.set(-6.0, 4.6, -1.6);
+    this.scene.add(chimney);
+
+    // Kitchen cutaway walls
+    const kEastWall = new THREE.Mesh(new THREE.BoxGeometry(0.3, 3.3, 8.8), wallMat);
+    kEastWall.position.set(4.15, 1.8, -0.4);
+    const kFrontL = new THREE.Mesh(new THREE.BoxGeometry(2.0, 3.3, 0.3), wallMat);
+    kFrontL.position.set(-1.8, 1.8, 4.05);
+    const kFrontR = new THREE.Mesh(new THREE.BoxGeometry(2.0, 3.3, 0.3), wallMat);
+    kFrontR.position.set(3.2, 1.8, 4.05);
     this.scene.add(kEastWall, kFrontL, kFrontR);
 
-    // Kitchen Island, Counter, Fridge & Mini Christmas Tree
-    const counter = new THREE.Mesh(new THREE.BoxGeometry(4.2, 0.95, 0.8), new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.4 }));
-    counter.position.set(1.1, 0.65, -3.5);
-    const island = new THREE.Mesh(new THREE.BoxGeometry(2.4, 0.9, 1.0), new THREE.MeshStandardMaterial({ color: 0xe2e8f0 }));
+    // Detailed Kitchen Interior (cabinets, oven, island, fridge, decorated Christmas tree!)
+    const counter = new THREE.Mesh(new THREE.BoxGeometry(4.4, 0.95, 0.85), new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.35 }));
+    counter.position.set(1.0, 0.65, -3.5);
+    const oven = new THREE.Mesh(new THREE.BoxGeometry(0.9, 0.9, 0.9), new THREE.MeshStandardMaterial({ color: 0x1e293b, metalness: 0.6 }));
+    oven.position.set(1.0, 0.65, -3.45);
+    const island = new THREE.Mesh(new THREE.BoxGeometry(2.5, 0.9, 1.05), new THREE.MeshStandardMaterial({ color: 0xe2e8f0, roughness: 0.4 }));
     island.position.set(0.6, 0.62, -0.8);
-    const fridge = new THREE.Mesh(new THREE.BoxGeometry(0.95, 2.2, 0.9), new THREE.MeshStandardMaterial({ color: 0xcbd5e1, metalness: 0.4, roughness: 0.3 }));
-    fridge.position.set(3.45, 1.25, -3.4);
-    const xmasTree = new THREE.Mesh(new THREE.ConeGeometry(0.7, 2.0, 8), new THREE.MeshStandardMaterial({ color: 0x15803d }));
-    xmasTree.position.set(-2.0, 1.25, -3.2);
-    const treeStar = new THREE.Mesh(new THREE.OctahedronGeometry(0.2), new THREE.MeshBasicMaterial({ color: 0xfacc15 }));
-    treeStar.position.set(-2.0, 2.35, -3.2);
-    this.scene.add(counter, island, fridge, xmasTree, treeStar);
+    const fridge = new THREE.Mesh(new THREE.BoxGeometry(0.95, 2.25, 0.9), new THREE.MeshStandardMaterial({ color: 0xcbd5e1, metalness: 0.5, roughness: 0.25 }));
+    fridge.position.set(3.45, 1.28, -3.4);
 
-    // House Roof (pitched green roof over west wing + translucent skylight over kitchen so TV sees inside!)
-    const roofMain = new THREE.Mesh(new THREE.ConeGeometry(4.6, 2.2, 4), roofMat);
-    roofMain.position.set(-5.0, 4.4, -0.4);
+    // Decorated indoor Christmas Tree
+    const xmasTree = new THREE.Mesh(new THREE.ConeGeometry(0.75, 2.15, 10), new THREE.MeshStandardMaterial({ color: 0x15803d }));
+    xmasTree.position.set(-2.0, 1.32, -3.2);
+    const treeStar = new THREE.Mesh(new THREE.OctahedronGeometry(0.22), new THREE.MeshBasicMaterial({ color: 0xfacc15 }));
+    treeStar.position.set(-2.0, 2.5, -3.2);
+    this.scene.add(counter, oven, island, fridge, xmasTree, treeStar);
+
+    // Pitched Green Roof + Translucent Kitchen Skylight
+    const roofMain = new THREE.Mesh(new THREE.ConeGeometry(4.7, 2.3, 4), roofMat);
+    roofMain.position.set(-5.0, 4.55, -0.4);
     roofMain.rotation.y = Math.PI / 4;
-    roofMain.scale.set(0.9, 1, 1.55);
+    roofMain.scale.set(0.92, 1, 1.56);
     this.scene.add(roofMain);
 
     const roofFrame = new THREE.Mesh(
       new THREE.BoxGeometry(7.2, 0.16, 9.2),
-      new THREE.MeshStandardMaterial({ color: 0x2f5d46, transparent: true, opacity: 0.25 })
+      new THREE.MeshStandardMaterial({ color: 0x2c5e44, transparent: true, opacity: 0.22 })
     );
-    roofFrame.position.set(0.6, 3.45, -0.4);
+    roofFrame.position.set(0.6, 3.55, -0.4);
     this.scene.add(roofFrame);
 
-    // Christmas Fairy Lights along house front eaves
+    // Animated Twinkling Christmas Fairy Lights along front eaves
     const bulbColors = [0xff2e2e, 0x22c55e, 0xfacc15, 0x38bdf8];
-    for (let i = 0; i < 14; i++) {
-      const bulb = new THREE.Mesh(
-        new THREE.SphereGeometry(0.11, 8, 8),
-        new THREE.MeshBasicMaterial({ color: bulbColors[i % bulbColors.length] })
-      );
-      bulb.position.set(-7.0 + i * 0.86, 3.35, 4.25);
+    for (let i = 0; i < 16; i++) {
+      const mat = new THREE.MeshBasicMaterial({ color: bulbColors[i % bulbColors.length] });
+      const bulb = new THREE.Mesh(new THREE.SphereGeometry(0.11, 8, 8), mat);
+      bulb.position.set(-7.1 + i * 0.76, 3.45, 4.25);
+      bulb.userData.phase = i * 0.6;
       this.scene.add(bulb);
+      this.fairyBulbs.push(bulb);
     }
 
-    // Front Porch deck
-    const porch = new THREE.Mesh(new THREE.BoxGeometry(4.4, 0.2, 2.0), new THREE.MeshStandardMaterial({ color: 0x92400e }));
-    porch.position.set(-1.5, 0.1, 5.1);
-    this.scene.add(porch);
+    // Detailed Front Porch with veranda posts & steps
+    const porch = new THREE.Mesh(new THREE.BoxGeometry(4.8, 0.24, 2.2), new THREE.MeshStandardMaterial({ color: 0x8b4513, roughness: 0.85 }));
+    porch.position.set(-1.5, 0.12, 5.2);
+    const step = new THREE.Mesh(new THREE.BoxGeometry(2.2, 0.12, 0.6), new THREE.MeshStandardMaterial({ color: 0x78350f }));
+    step.position.set(-1.5, 0.06, 6.45);
+    [-3.7, 0.7].forEach((px) => {
+      const p = new THREE.Mesh(new THREE.BoxGeometry(0.16, 3.1, 0.16), trimMat);
+      p.position.set(px, 1.7, 6.1);
+      this.scene.add(p);
+    });
+    this.scene.add(porch, step);
 
-    // === DETACHED DOUBLE GARAGE (East side) + Kaden's Project Car ===
+    // === DETAILED GARAGE + Kaden's Silver Nissan Bluebird ===
     const garMat = new THREE.MeshStandardMaterial({ color: 0xe2e8f0, roughness: 0.75 });
-    const garBack = new THREE.Mesh(new THREE.BoxGeometry(6.4, 3.2, 0.3), garMat);
-    garBack.position.set(10.5, 1.6, -2.0);
-    const garLeft = new THREE.Mesh(new THREE.BoxGeometry(0.3, 3.2, 6.8), garMat);
-    garLeft.position.set(7.45, 1.6, 1.25);
-    const garRight = new THREE.Mesh(new THREE.BoxGeometry(0.3, 3.2, 6.8), garMat);
-    garRight.position.set(13.55, 1.6, 1.25);
-    const garRoof = new THREE.Mesh(new THREE.BoxGeometry(6.8, 0.28, 7.2), roofMat);
-    garRoof.position.set(10.5, 3.32, 1.25);
-    this.scene.add(garBack, garLeft, garRight, garRoof);
+    const garBack = new THREE.Mesh(new THREE.BoxGeometry(6.6, 3.3, 0.3), garMat);
+    garBack.position.set(10.5, 1.65, -2.0);
+    const garLeft = new THREE.Mesh(new THREE.BoxGeometry(0.3, 3.3, 6.9), garMat);
+    garLeft.position.set(7.35, 1.65, 1.25);
+    const garRight = new THREE.Mesh(new THREE.BoxGeometry(0.3, 3.3, 6.9), garMat);
+    garRight.position.set(13.65, 1.65, 1.25);
+    const garRoof = new THREE.Mesh(new THREE.BoxGeometry(7.0, 0.3, 7.3), roofMat);
+    garRoof.position.set(10.5, 3.42, 1.25);
+    // Red Mechanic Tool Chest inside garage
+    const toolChest = new THREE.Mesh(new THREE.BoxGeometry(1.1, 1.15, 0.55), new THREE.MeshStandardMaterial({ color: 0xdc2626, metalness: 0.4 }));
+    toolChest.position.set(8.3, 0.6, -1.4);
+    this.scene.add(garBack, garLeft, garRight, garRoof, toolChest);
 
-    // Kaden's Silver Nissan Bluebird inside Garage
+    // Kaden's Detailed Silver Nissan Bluebird
     const kCar = new THREE.Group();
-    const silverPaint = new THREE.MeshStandardMaterial({ color: 0xcbd5e1, metalness: 0.65, roughness: 0.22 });
-    const kGlass = new THREE.MeshStandardMaterial({ color: 0x0f172a, metalness: 0.6, roughness: 0.2 });
-    const kBody = new THREE.Mesh(new THREE.BoxGeometry(1.82, 0.56, 4.15), silverPaint);
+    const silverPaint = new THREE.MeshPhysicalMaterial({ color: 0xdbe2ea, metalness: 0.72, roughness: 0.18, clearcoat: 0.8 });
+    const darkGlass = new THREE.MeshPhysicalMaterial({ color: 0x090d16, metalness: 0.9, roughness: 0.08, clearcoat: 1.0 });
+    const wheelMat = new THREE.MeshStandardMaterial({ color: 0x111827, roughness: 0.8 });
+    const alloyMat = new THREE.MeshStandardMaterial({ color: 0xf1f5f9, metalness: 0.92, roughness: 0.14 });
+
+    const kBody = new THREE.Mesh(new THREE.BoxGeometry(1.86, 0.56, 4.25), silverPaint);
     kBody.position.set(0, 0.54, 0);
     kBody.castShadow = true;
-    const kTop = new THREE.Mesh(new THREE.BoxGeometry(1.56, 0.48, 2.05), kGlass);
+    const kTop = new THREE.Mesh(new THREE.BoxGeometry(1.56, 0.48, 2.08), darkGlass);
     kTop.position.set(0, 1.02, -0.1);
     const kRoof = new THREE.Mesh(new THREE.BoxGeometry(1.5, 0.06, 1.75), silverPaint);
     kRoof.position.set(0, 1.27, -0.1);
-    const kWheelMat = new THREE.MeshStandardMaterial({ color: 0x111827, roughness: 0.8 });
-    const kRimMat = new THREE.MeshStandardMaterial({ color: 0xe2e8f0, metalness: 0.8, roughness: 0.2 });
-    [[-0.94, 0.34, 1.25], [0.94, 0.34, 1.25], [-0.94, 0.34, -1.25], [0.94, 0.34, -1.25]].forEach(([wx, wy, wz]) => {
-      const w = new THREE.Mesh(new THREE.CylinderGeometry(0.34, 0.34, 0.22, 14), kWheelMat);
+    const kGrille = new THREE.Mesh(new THREE.BoxGeometry(1.0, 0.18, 0.06), new THREE.MeshStandardMaterial({ color: 0x1e293b }));
+    kGrille.position.set(0, 0.54, 2.14);
+    [-0.68, 0.68].forEach((hx) => {
+      const hl = new THREE.Mesh(new THREE.BoxGeometry(0.36, 0.16, 0.06), new THREE.MeshBasicMaterial({ color: 0xfef9c3 }));
+      hl.position.set(hx, 0.58, 2.14);
+      const mir = new THREE.Mesh(new THREE.BoxGeometry(0.2, 0.1, 0.14), silverPaint);
+      mir.position.set(hx < 0 ? -0.98 : 0.98, 0.86, 0.55);
+      kCar.add(hl, mir);
+    });
+    [[-0.95, 0.34, 1.28], [0.95, 0.34, 1.28], [-0.95, 0.34, -1.28], [0.95, 0.34, -1.28]].forEach(([wx, wy, wz]) => {
+      const w = new THREE.Mesh(new THREE.CylinderGeometry(0.34, 0.34, 0.22, 16), wheelMat);
       w.rotation.z = Math.PI / 2;
       w.position.set(wx, wy, wz);
-      const r = new THREE.Mesh(new THREE.CylinderGeometry(0.2, 0.2, 0.24, 10), kRimMat);
+      const r = new THREE.Mesh(new THREE.CylinderGeometry(0.22, 0.22, 0.24, 12), alloyMat);
       r.rotation.z = Math.PI / 2;
       r.position.set(wx, wy, wz);
       kCar.add(w, r);
     });
-    kCar.add(kBody, kTop, kRoof);
-    kCar.position.set(11.4, 0, 0.9);
+    kCar.add(kBody, kTop, kRoof, kGrille);
+    kCar.position.set(11.3, 0, 0.85);
     this.scene.add(kCar);
 
-    // Tony's Blue Ford Falcon with Low-Profile Tyres & "Tone's Bistro" Signage (parked on driveway)
+    // Tony's Detailed Blue Ford Falcon with Low-Profile Tyres & "Tone's Bistro" Signage
     const tCar = new THREE.Group();
-    const falconBlue = new THREE.MeshStandardMaterial({ color: 0x1d4ed8, metalness: 0.55, roughness: 0.22 });
-    const tBody = new THREE.Mesh(new THREE.BoxGeometry(2.02, 0.62, 4.75), falconBlue);
+    const falconBlue = new THREE.MeshPhysicalMaterial({ color: 0x1d4ed8, metalness: 0.6, roughness: 0.18, clearcoat: 1.0 });
+    const tBody = new THREE.Mesh(new THREE.BoxGeometry(2.04, 0.62, 4.8), falconBlue);
     tBody.position.set(0, 0.58, 0);
     tBody.castShadow = true;
-    const tCabin = new THREE.Mesh(new THREE.BoxGeometry(1.76, 0.52, 2.25), kGlass);
+    const tCabin = new THREE.Mesh(new THREE.BoxGeometry(1.76, 0.52, 2.28), darkGlass);
     tCabin.position.set(0, 1.12, -0.15);
     const tRoof = new THREE.Mesh(new THREE.BoxGeometry(1.7, 0.07, 1.9), falconBlue);
     tRoof.position.set(0, 1.4, -0.15);
-    const tSpoiler = new THREE.Mesh(new THREE.BoxGeometry(1.9, 0.08, 0.26), falconBlue);
-    tSpoiler.position.set(0, 0.96, -2.22);
-
-    // Low-profile tyres (thin tyre sidewall + large alloy rims)
-    const lpAlloy = new THREE.MeshStandardMaterial({ color: 0xf1f5f9, metalness: 0.9, roughness: 0.15 });
-    [[-1.04, 0.36, 1.45], [1.04, 0.36, 1.45], [-1.04, 0.36, -1.45], [1.04, 0.36, -1.45]].forEach(([wx, wy, wz]) => {
-      const tyre = new THREE.Mesh(new THREE.CylinderGeometry(0.36, 0.36, 0.26, 18), kWheelMat);
-      tyre.rotation.z = Math.PI / 2;
-      tyre.position.set(wx, wy, wz);
-      const bigRim = new THREE.Mesh(new THREE.CylinderGeometry(0.3, 0.3, 0.28, 16), lpAlloy);
-      bigRim.rotation.z = Math.PI / 2;
-      bigRim.position.set(wx, wy, wz);
-      tCar.add(tyre, bigRim);
+    const tSpoiler = new THREE.Mesh(new THREE.BoxGeometry(1.92, 0.09, 0.28), falconBlue);
+    tSpoiler.position.set(0, 0.96, -2.24);
+    const tGrille = new THREE.Mesh(new THREE.BoxGeometry(1.1, 0.22, 0.08), new THREE.MeshStandardMaterial({ color: 0x0f172a }));
+    tGrille.position.set(0, 0.56, 2.41);
+    [-0.72, 0.72].forEach((hx) => {
+      const hl = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.18, 0.08), new THREE.MeshBasicMaterial({ color: 0xfef08a }));
+      hl.position.set(hx, 0.62, 2.41);
+      const tl = new THREE.Mesh(new THREE.BoxGeometry(0.44, 0.16, 0.08), new THREE.MeshBasicMaterial({ color: 0xef4444 }));
+      tl.position.set(hx, 0.66, -2.41);
+      const mir = new THREE.Mesh(new THREE.BoxGeometry(0.22, 0.11, 0.16), falconBlue);
+      mir.position.set(hx < 0 ? -1.08 : 1.08, 0.92, 0.62);
+      tCar.add(hl, tl, mir);
     });
 
-    // "Tone's Bistro" door & bonnet signage decals
+    // Low-profile tyres (thin tyre sidewall + big bright alloy rims + red brake hub!)
+    const brakeMat = new THREE.MeshStandardMaterial({ color: 0xdc2626 });
+    [[-1.05, 0.36, 1.48], [1.05, 0.36, 1.48], [-1.05, 0.36, -1.48], [1.05, 0.36, -1.48]].forEach(([wx, wy, wz]) => {
+      const tyre = new THREE.Mesh(new THREE.CylinderGeometry(0.36, 0.36, 0.26, 18), wheelMat);
+      tyre.rotation.z = Math.PI / 2;
+      tyre.position.set(wx, wy, wz);
+      const bigRim = new THREE.Mesh(new THREE.CylinderGeometry(0.31, 0.31, 0.28, 16), alloyMat);
+      bigRim.rotation.z = Math.PI / 2;
+      bigRim.position.set(wx, wy, wz);
+      const hub = new THREE.Mesh(new THREE.CylinderGeometry(0.09, 0.09, 0.3, 10), brakeMat);
+      hub.rotation.z = Math.PI / 2;
+      hub.position.set(wx, wy, wz);
+      tCar.add(tyre, bigRim, hub);
+    });
+
     const bistroTex = new THREE.TextureLoader().load('assets/photos/tones-bistro.jpg');
     bistroTex.colorSpace = THREE.SRGBColorSpace;
     const bistroMat = new THREE.MeshBasicMaterial({ map: bistroTex });
-    const signL = new THREE.Mesh(new THREE.PlaneGeometry(1.55, 0.56), bistroMat);
-    signL.position.set(-1.025, 0.62, -0.05);
+    const signL = new THREE.Mesh(new THREE.PlaneGeometry(1.6, 0.56), bistroMat);
+    signL.position.set(-1.035, 0.62, -0.05);
     signL.rotation.y = -Math.PI / 2;
-    const signR = new THREE.Mesh(new THREE.PlaneGeometry(1.55, 0.56), bistroMat);
-    signR.position.set(1.025, 0.62, -0.05);
+    const signR = new THREE.Mesh(new THREE.PlaneGeometry(1.6, 0.56), bistroMat);
+    signR.position.set(1.035, 0.62, -0.05);
     signR.rotation.y = Math.PI / 2;
-    const signBonnet = new THREE.Mesh(new THREE.PlaneGeometry(1.15, 1.15), bistroMat);
+    const signBonnet = new THREE.Mesh(new THREE.PlaneGeometry(1.2, 1.2), bistroMat);
     signBonnet.position.set(0, 0.905, 1.5);
     signBonnet.rotation.x = -Math.PI / 2;
 
-    tCar.add(tBody, tCabin, tRoof, tSpoiler, signL, signR, signBonnet);
+    tCar.add(tBody, tCabin, tRoof, tSpoiler, tGrille, signL, signR, signBonnet);
     tCar.position.set(6.5, 0, 9.2);
     tCar.rotation.y = 0.08;
     this.scene.add(tCar);
 
-    // === SW SIDE SHED ===
+    // SW Side Shed
     const shed = new THREE.Mesh(new THREE.BoxGeometry(3.2, 2.3, 4.2), new THREE.MeshStandardMaterial({ color: 0x78716c }));
     shed.position.set(-14.2, 1.15, 3.2);
     shed.castShadow = true;
     this.scene.add(shed);
 
-    // === FRONT YARD PLAY BALL (Addison's spot) ===
+    // Front Yard Soccer Ball (Addison's spot)
     const ball = new THREE.Mesh(new THREE.SphereGeometry(0.34, 14, 14), new THREE.MeshStandardMaterial({ color: 0xffffff }));
     ball.position.set(-5.0, 0.34, 9.8);
     this.scene.add(ball);
 
-    // === BACKYARD BBQ PATIO (Tony's spot) ===
+    // Backyard BBQ Patio (Tony's spot)
     const patio = new THREE.Mesh(new THREE.BoxGeometry(6.2, 0.14, 4.6), new THREE.MeshStandardMaterial({ color: 0x78716c }));
     patio.position.set(-1.5, 0.07, -8.5);
     this.scene.add(patio);
@@ -364,7 +475,7 @@ export class CastleWaimateWorld {
       this.bbqSmoke.push(puff);
     }
 
-    // === FRUIT TREE WITH SWING (Stella's spot) ===
+    // Fruit Tree with Animated Swing (Stella's spot)
     const trunk = new THREE.Mesh(new THREE.CylinderGeometry(0.42, 0.6, 4.4, 10), new THREE.MeshStandardMaterial({ color: 0x5c3a21 }));
     trunk.position.set(-13.4, 2.2, -10.2);
     trunk.castShadow = true;
@@ -376,7 +487,6 @@ export class CastleWaimateWorld {
     canopy.castShadow = true;
     this.scene.add(trunk, branch, canopy);
 
-    // Bright fruit in the tree
     [
       [-11.2, 4.7, -8.6, 0xef4444],
       [-13.8, 5.1, -8.2, 0xfacc15],
@@ -389,7 +499,6 @@ export class CastleWaimateWorld {
       this.scene.add(f);
     });
 
-    // Animated Swing hanging from the branch
     this.swingPivot = new THREE.Group();
     this.swingPivot.position.set(-11.2, 3.8, -10.2);
     const ropeMat = new THREE.MeshStandardMaterial({ color: 0xd6d3d1 });
@@ -402,17 +511,16 @@ export class CastleWaimateWorld {
     this.swingPivot.add(ropeL, ropeR, seat);
     this.scene.add(this.swingPivot);
 
-    // === BACKYARD FIRE PIT (Finale Circle!) ===
+    // Backyard Stone Fire Pit
     const fpX = 0.5;
     const fpZ = -17.5;
-    const stoneMat = new THREE.MeshStandardMaterial({ color: 0x57534e, roughness: 0.9 });
+    const fpStoneMat = new THREE.MeshStandardMaterial({ color: 0x57534e, roughness: 0.9 });
     for (let i = 0; i < 12; i++) {
       const ang = (i / 12) * Math.PI * 2;
-      const st = new THREE.Mesh(new THREE.DodecahedronGeometry(0.38, 0), stoneMat);
+      const st = new THREE.Mesh(new THREE.DodecahedronGeometry(0.38, 0), fpStoneMat);
       st.position.set(fpX + Math.cos(ang) * 1.45, 0.25, fpZ + Math.sin(ang) * 1.45);
       this.scene.add(st);
     }
-    // Glowing embers + flickering flames
     const ember = new THREE.Mesh(new THREE.CylinderGeometry(1.15, 1.25, 0.2, 12), new THREE.MeshBasicMaterial({ color: 0xb91c1c }));
     ember.position.set(fpX, 0.1, fpZ);
     this.scene.add(ember);
@@ -429,20 +537,16 @@ export class CastleWaimateWorld {
       this.fireFlames.push(fl);
     });
 
-    // Subtle circle ring around fire pit
     const fpRing = new THREE.Mesh(
       new THREE.RingGeometry(3.4, 3.65, 36),
-      new THREE.MeshBasicMaterial({ color: 0xfacc15, side: THREE.DoubleSide, transparent: true, opacity: 0.45 })
+      new THREE.MeshBasicMaterial({ color: 0xfacc15, side: THREE.DoubleSide, transparent: true, opacity: 0.5 })
     );
     fpRing.rotation.x = -Math.PI / 2;
     fpRing.position.set(fpX, 0.04, fpZ);
     this.scene.add(fpRing);
 
-    // Boundary Trees around backyard (matching Castle Waimate satellite canopy)
-    const treeSpots = [
-      [-18, -16], [-17, -23], [-8, -24.5], [10, -24.5], [17, -18], [18, -8], [18, 6],
-    ];
-    treeSpots.forEach(([tx, tz]) => {
+    // Boundary Trees
+    [[-18, -16], [-17, -23], [-8, -24.5], [10, -24.5], [17, -18], [18, -8], [18, 6]].forEach(([tx, tz]) => {
       const tr = new THREE.Mesh(new THREE.CylinderGeometry(0.35, 0.5, 3.4, 7), new THREE.MeshStandardMaterial({ color: 0x5c3a21 }));
       tr.position.set(tx, 1.7, tz);
       const cn = new THREE.Mesh(new THREE.ConeGeometry(2.4, 5.2, 8), new THREE.MeshStandardMaterial({ color: 0x14532d }));
@@ -461,51 +565,110 @@ export class CastleWaimateWorld {
       pad.position.set(n.pos[0], 0.05, n.pos[2]);
       this.scene.add(pad);
       this.nodePads.set(n.id, pad);
+
+      // Fog-of-War shroud cloud covering unvisited areas
+      const shroud = new THREE.Group();
+      const cloudMat = new THREE.MeshBasicMaterial({
+        color: 0x0b1224,
+        transparent: true,
+        opacity: 0.84,
+        depthWrite: false,
+      });
+      for (let i = 0; i < 3; i++) {
+        const puff = new THREE.Mesh(new THREE.SphereGeometry(4.4 + i * 0.8, 12, 10), cloudMat);
+        puff.position.set((i - 1) * 2.2, 2.2 + (i % 2) * 0.9, (i === 1 ? -1.4 : 1.0));
+        puff.scale.set(1.25, 0.72, 1.25);
+        shroud.add(puff);
+      }
+      shroud.position.set(n.pos[0], 0, n.pos[2]);
+      shroud.userData.mat = cloudMat;
+      this.scene.add(shroud);
+      this.fogShrouds.set(n.id, shroud);
     });
+  }
+
+  resetFogOfWar(startNodeId, nodes) {
+    this.revealedNodes.clear();
+    this.revealNode(startNodeId, nodes);
+  }
+
+  revealNode(nodeId, nodes) {
+    this.revealedNodes.add(nodeId);
+    // Also softly peek immediate neighbors
+    const links = nodes?.[nodeId]?.links || {};
+    Object.values(links).forEach((adj) => {
+      const s = this.fogShrouds.get(adj);
+      if (s && !this.revealedNodes.has(adj)) {
+        s.userData.peek = true;
+      }
+    });
+  }
+
+  isNodeRevealed(nodeId) {
+    return this.revealedNodes.has(nodeId);
   }
 
   highlightCurrentNode(nodeId) {
     for (const [id, pad] of this.nodePads.entries()) {
       pad.material.color.setHex(id === nodeId ? 0xfacc15 : 0x38bdf8);
-      pad.material.opacity = id === nodeId ? 0.85 : 0.28;
+      pad.material.opacity = id === nodeId ? 0.88 : 0.28;
     }
   }
 
-  spawnRings(ringNodeIds, nodes) {
-    this.clearRings();
-    const ringMat = new THREE.MeshStandardMaterial({
-      color: 0xfacc15,
-      emissive: 0xd97706,
-      emissiveIntensity: 0.55,
-      metalness: 0.85,
-      roughness: 0.15,
-    });
-    ringNodeIds.forEach((nodeId) => {
+  // 3D Spinning Christmas Crackers!
+  spawnCrackers(nodeIds, nodes) {
+    this.clearCrackers();
+    const redMat = new THREE.MeshStandardMaterial({ color: 0xdc2626, emissive: 0x7f1d1d, emissiveIntensity: 0.4, metalness: 0.5, roughness: 0.25 });
+    const goldMat = new THREE.MeshStandardMaterial({ color: 0xfacc15, emissive: 0xb45309, emissiveIntensity: 0.5, metalness: 0.85, roughness: 0.15 });
+    const greenMat = new THREE.MeshStandardMaterial({ color: 0x16a34a, emissive: 0x14532d, emissiveIntensity: 0.35, metalness: 0.5, roughness: 0.25 });
+
+    nodeIds.forEach((nodeId, idx) => {
       const n = nodes[nodeId];
       if (!n) return;
-      const mesh = new THREE.Mesh(new THREE.TorusGeometry(0.62, 0.14, 12, 24), ringMat);
-      mesh.position.set(n.pos[0], 1.55, n.pos[2]);
-      mesh.castShadow = true;
-      this.scene.add(mesh);
-      this.ringMeshes.set(nodeId, mesh);
+      const cracker = new THREE.Group();
+      const bodyMat = idx % 2 === 0 ? redMat : greenMat;
+
+      // Center barrel
+      const barrel = new THREE.Mesh(new THREE.CylinderGeometry(0.24, 0.24, 0.86, 14), bodyMat);
+      barrel.rotation.z = Math.PI / 2;
+      // Gold decorative stripe
+      const band = new THREE.Mesh(new THREE.CylinderGeometry(0.255, 0.255, 0.22, 14), goldMat);
+      band.rotation.z = Math.PI / 2;
+
+      // Left & Right pinched gold ties + flared cracker ends
+      [-1, 1].forEach((side) => {
+        const tie = new THREE.Mesh(new THREE.TorusGeometry(0.14, 0.04, 8, 12), goldMat);
+        tie.rotation.y = Math.PI / 2;
+        tie.position.x = side * 0.48;
+        const flare = new THREE.Mesh(new THREE.ConeGeometry(0.28, 0.42, 12), bodyMat);
+        flare.rotation.z = side * (Math.PI / 2);
+        flare.position.x = side * 0.68;
+        cracker.add(tie, flare);
+      });
+
+      cracker.add(barrel, band);
+      cracker.rotation.z = 0.28;
+      cracker.position.set(n.pos[0], 1.55, n.pos[2]);
+      this.scene.add(cracker);
+      this.crackerMeshes.set(nodeId, cracker);
     });
   }
 
-  collectRing(nodeId) {
-    const mesh = this.ringMeshes.get(nodeId);
+  collectCracker(nodeId) {
+    const mesh = this.crackerMeshes.get(nodeId);
     if (!mesh) return false;
     this.scene.remove(mesh);
-    this.ringMeshes.delete(nodeId);
+    this.crackerMeshes.delete(nodeId);
     return true;
   }
 
-  clearRings() {
-    for (const m of this.ringMeshes.values()) this.scene.remove(m);
-    this.ringMeshes.clear();
+  clearCrackers() {
+    for (const m of this.crackerMeshes.values()) this.scene.remove(m);
+    this.crackerMeshes.clear();
   }
 
   launchFirework(x = (Math.random() - 0.5) * 26, y = 11 + Math.random() * 8, z = -18 + (Math.random() - 0.5) * 14) {
-    const count = 72;
+    const count = 76;
     const pos = new Float32Array(count * 3);
     const vel = [];
     const palette = [0xff2e63, 0xfacc15, 0x38bdf8, 0x4ade80, 0xc084fc, 0xfb923c];
@@ -526,22 +689,42 @@ export class CastleWaimateWorld {
     }
     const geo = new THREE.BufferGeometry();
     geo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
-    const mat = new THREE.PointsMaterial({ color, size: 0.95, transparent: true, opacity: 1 });
+    const mat = new THREE.PointsMaterial({ color, size: 1.0, transparent: true, opacity: 1 });
     const pts = new THREE.Points(geo, mat);
     this.scene.add(pts);
-    this.fireworks.push({ pts, vel, age: 0, life: 2.1 });
+    this.fireworks.push({ pts, vel, age: 0, life: 2.2 });
   }
 
   update(dt, time) {
     // Animate fire pit flames
     this.fireFlames.forEach((fl) => {
-      const s = 0.85 + Math.sin(time * 11 + fl.userData.phase) * 0.22;
+      const s = 0.85 + Math.sin(time * 11 + fl.userData.phase) * 0.24;
       fl.scale.set(1, s, 1);
       fl.rotation.y = time * 2.2;
     });
-    this.fireLight.intensity = 2.8 + Math.sin(time * 13) * 0.65;
+    this.fireLight.intensity = 3.6 + Math.sin(time * 13) * 0.8;
 
-    // Animate BBQ smoke
+    // Twinkle house fairy lights
+    this.fairyBulbs.forEach((b) => {
+      const s = 0.78 + Math.sin(time * 5 + b.userData.phase) * 0.3;
+      b.scale.setScalar(s);
+    });
+
+    // Drift golden firefly motes
+    if (this.motesPoints) {
+      this.motesPoints.rotation.y = time * 0.04;
+      this.motesPoints.position.y = Math.sin(time * 0.8) * 0.35;
+    }
+
+    // Smoothly fade Fog-of-War shrouds as areas are discovered
+    for (const [id, shroud] of this.fogShrouds.entries()) {
+      const targetOp = this.revealedNodes.has(id) ? 0 : shroud.userData.peek ? 0.42 : 0.84;
+      shroud.userData.mat.opacity += (targetOp - shroud.userData.mat.opacity) * Math.min(1, dt * 3.5);
+      shroud.visible = shroud.userData.mat.opacity > 0.02;
+      shroud.rotation.y = time * 0.08;
+    }
+
+    // BBQ smoke
     this.bbqSmoke.forEach((p) => {
       const cycle = ((time * 0.75 + p.userData.offset) % 3) / 3;
       p.position.y = 1.35 + cycle * 2.4;
@@ -549,18 +732,18 @@ export class CastleWaimateWorld {
       p.material.opacity = (1 - cycle) * 0.42;
     });
 
-    // Animate Stella's Fruit Tree Swing
+    // Fruit tree swing
     if (this.swingPivot) {
       this.swingPivot.rotation.x = Math.sin(time * 2.4) * 0.38;
     }
 
-    // Spin golden rings
-    for (const r of this.ringMeshes.values()) {
-      r.rotation.y = time * 3.1;
-      r.position.y = 1.5 + Math.sin(time * 4 + r.position.x) * 0.22;
+    // Spin Christmas Crackers
+    for (const c of this.crackerMeshes.values()) {
+      c.rotation.y = time * 2.8;
+      c.position.y = 1.55 + Math.sin(time * 4 + c.position.x) * 0.22;
     }
 
-    // Animate Rain if raining in Waimate
+    // Rain
     if (this.rainMat.opacity > 0.01) {
       const attr = this.rainPoints.geometry.attributes.position;
       for (let i = 0; i < attr.count; i++) {
@@ -571,7 +754,7 @@ export class CastleWaimateWorld {
       attr.needsUpdate = true;
     }
 
-    // Animate Fireworks
+    // Fireworks
     for (let i = this.fireworks.length - 1; i >= 0; i--) {
       const fw = this.fireworks[i];
       fw.age += dt;

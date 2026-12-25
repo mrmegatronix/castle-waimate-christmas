@@ -44,7 +44,7 @@
     <section id="view-play" class="panel hidden">
       <div class="stats-bar">
         <span id="c-family">👨‍👩‍👧‍👦 Family 0/4</span>
-        <span id="c-rings">💍 Rings 0/10</span>
+        <span id="c-rings">🧨 Crackers 0/10</span>
       </div>
       <div class="loc-banner" id="c-location">📍 Castle Waimate</div>
       <div class="dpad">
@@ -156,7 +156,7 @@
         showView('level');
       } else if (['PLAY_FAMILY', 'PLAY_RINGS', 'PLAY_FIREPIT'].includes(s.phase)) {
         document.getElementById('c-family').textContent = `👨‍👩‍👧‍👦 Family ${s.familyFound}/4`;
-        document.getElementById('c-rings').textContent = `💍 Rings ${s.ringsCollected}/${s.totalRings}`;
+        document.getElementById('c-rings').textContent = `🧨 Crackers ${s.ringsCollected}/${s.totalRings}`;
         document.getElementById('c-location').textContent = `📍 ${s.locationLabel}`;
         document.querySelectorAll('[data-dir]').forEach((btn) => {
           const dest = s.dirs?.[btn.dataset.dir];
