@@ -67,7 +67,7 @@ export const CHARACTERS = [
 export const LEVELS = [
   {
     id: 'level1',
-    name: 'Level 1: Christmas at Castle Waimate',
+    name: 'Level 1: Christmas Adventure at Castle Waimate',
     subtitle: 'Find the family, collect 10 golden rings & light up the fire pit!',
     unlocked: true,
     // Coordinate convention: -Z = Forward (North/Backyard), +Z = Back (South/Hughes St), -X = Left (West), +X = Right (East)
