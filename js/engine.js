@@ -110,6 +110,9 @@ class CastleWaimateEngine {
       if (document.documentElement.requestFullscreen) {
         try { await document.documentElement.requestFullscreen(); } catch {}
       }
+      if (screen.orientation?.lock) {
+        try { await screen.orientation.lock('landscape'); } catch {}
+      }
       this.el.bootOverlay.classList.add('hidden');
       this.phase = 'PAIRING';
       this.el.pairOverlay.classList.remove('hidden');

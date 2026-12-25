@@ -1,6 +1,6 @@
 :root {
   --bg: #070b14;
-  --panel: rgba(15, 23, 42, 0.84);
+  --panel: rgba(15, 23, 42, 0.86);
   --border: rgba(250, 204, 21, 0.45);
   --gold: #facc15;
   --red: #ef4444;
@@ -27,7 +27,7 @@ html, body {
   justify-content: center;
 }
 
-/* True 16:9 1080p TV Stage */
+/* True 16:9 1080p TV Stage with Container Queries so ALL UI scales proportionally with zero overflow */
 #tv-stage {
   position: relative;
   width: min(100vw, calc(100vh * 16 / 9));
@@ -36,6 +36,7 @@ html, body {
   max-height: 1080px;
   overflow: hidden;
   background: var(--bg);
+  container-type: size;
 }
 
 #game-canvas {
@@ -46,7 +47,6 @@ html, body {
   display: block;
 }
 
-/* Subtle cinematic film vignette */
 #tv-stage::after {
   content: '';
   position: absolute;
@@ -60,16 +60,16 @@ html, body {
   display: none !important;
 }
 
-/* Top 1080p HUD Bar — strict no-wrap & no overspill */
+/* Top 1080p HUD Bar — proportional cqw scaling, zero overspill */
 #hud-top {
   position: absolute;
-  top: 18px;
-  left: 24px;
-  right: 24px;
+  top: 1.5cqh;
+  left: 1.5cqw;
+  right: 1.5cqw;
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 12px;
+  gap: 0.7cqw;
   z-index: 20;
   pointer-events: none;
 }
@@ -77,21 +77,21 @@ html, body {
 .hud-group {
   display: flex;
   align-items: center;
-  gap: 10px;
+  gap: 0.6cqw;
   min-width: 0;
 }
 
 .hud-pill {
   background: var(--panel);
-  border: 1.5px solid var(--border);
+  border: 0.14cqw solid var(--border);
   border-radius: 999px;
-  padding: 7px 13px;
-  font-size: clamp(12px, 1.05vw, 18px);
+  padding: 0.55cqw 1.05cqw;
+  font-size: 1.12cqw;
   font-weight: 700;
   white-space: nowrap;
   flex-shrink: 0;
   backdrop-filter: blur(8px);
-  box-shadow: 0 6px 20px rgba(0, 0, 0, 0.4);
+  box-shadow: 0 0.4cqw 1.2cqw rgba(0, 0, 0, 0.4);
   pointer-events: auto;
 }
 
@@ -103,14 +103,8 @@ html, body {
 .hud-btn {
   cursor: pointer;
   color: var(--text);
-  transition: transform 0.12s ease;
 }
 
-.hud-btn:active {
-  transform: scale(0.95);
-}
-
-/* Blinking Clock Colons (Mandatory UI Rule) */
 .blink-colon {
   display: inline-block;
   animation: blink-colon 1s steps(1, end) infinite;
@@ -124,137 +118,151 @@ html, body {
 /* Bottom Objective Bar */
 #hud-bottom {
   position: absolute;
-  bottom: 20px;
+  bottom: 1.8cqh;
   left: 50%;
   transform: translateX(-50%);
-  max-width: 92vw;
+  max-width: 72cqw;
   z-index: 20;
   pointer-events: none;
 }
 
 #objective-text {
-  background: rgba(15, 23, 42, 0.9);
-  border: 2px solid var(--gold);
-  border-radius: 16px;
-  padding: 12px 28px;
-  font-size: clamp(16px, 1.7vw, 28px);
+  background: rgba(15, 23, 42, 0.92);
+  border: 0.16cqw solid var(--gold);
+  border-radius: 1.1cqw;
+  padding: 0.85cqw 2cqw;
+  font-size: 1.5cqw;
   font-weight: 800;
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
   text-align: center;
-  box-shadow: 0 8px 30px rgba(0, 0, 0, 0.55);
+  box-shadow: 0 0.6cqw 2cqw rgba(0, 0, 0, 0.55);
 }
 
 /* Story Toast */
 #story-toast {
   position: absolute;
-  top: 86px;
+  top: 8.5cqh;
   left: 50%;
   transform: translateX(-50%);
-  max-width: 86vw;
+  max-width: 84cqw;
   background: linear-gradient(135deg, rgba(185, 28, 28, 0.95), rgba(21, 128, 61, 0.95));
-  border: 2px solid var(--gold);
-  border-radius: 16px;
-  padding: 14px 28px;
-  font-size: clamp(16px, 1.6vw, 26px);
+  border: 0.16cqw solid var(--gold);
+  border-radius: 1.1cqw;
+  padding: 0.9cqw 2cqw;
+  font-size: 1.45cqw;
   font-weight: 800;
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
   z-index: 30;
-  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.5);
+  box-shadow: 0 0.8cqw 2.4cqw rgba(0, 0, 0, 0.5);
 }
 
-/* Finale Merry Christmas Banner */
+/* Finale Banner */
 #finale-banner {
   position: absolute;
-  top: 84px;
+  top: 8.5cqh;
   left: 50%;
   transform: translateX(-50%);
-  max-width: 92vw;
+  max-width: 88cqw;
   background: linear-gradient(90deg, #b91c1c, #15803d, #b91c1c);
-  border: 3px solid var(--gold);
-  border-radius: 22px;
-  padding: 14px 36px;
+  border: 0.22cqw solid var(--gold);
+  border-radius: 1.6cqw;
+  padding: 1.1cqw 2.6cqw;
   text-align: center;
   z-index: 25;
-  box-shadow: 0 0 40px rgba(250, 204, 21, 0.55);
+  box-shadow: 0 0 3cqw rgba(250, 204, 21, 0.55);
 }
 
 #finale-banner h1 {
-  font-size: clamp(22px, 2.5vw, 44px);
+  font-size: 2.35cqw;
   color: var(--gold);
   white-space: nowrap;
-  text-shadow: 0 3px 10px rgba(0, 0, 0, 0.65);
+  text-shadow: 0 0.2cqw 0.8cqw rgba(0, 0, 0, 0.65);
 }
 
 #finale-banner p {
-  font-size: clamp(14px, 1.3vw, 22px);
+  font-size: 1.25cqw;
   color: #ffffff;
   font-weight: 700;
   white-space: nowrap;
-  margin-top: 4px;
+  margin-top: 0.35cqh;
 }
 
-/* Fullscreen Overlays (Boot & QR Pairing) */
+/* Fullscreen Overlays (Boot, QR Pairing, High Scores) — strictly bounded inside 16:9 stage */
 .overlay {
   position: absolute;
   inset: 0;
   background: rgba(5, 8, 20, 0.82);
-  backdrop-filter: blur(10px);
+  backdrop-filter: blur(8px);
   display: flex;
   align-items: center;
   justify-content: center;
   z-index: 50;
-  padding: 24px;
+  padding: 2.5cqh 3cqw;
 }
 
 .card {
   background: rgba(15, 23, 42, 0.96);
-  border: 2px solid var(--gold);
-  border-radius: 28px;
-  padding: 36px 44px;
+  border: 0.2cqw solid var(--gold);
+  border-radius: 2.2cqw;
+  padding: 2.4cqh 3.2cqw;
   text-align: center;
-  max-width: 680px;
+  max-width: 64cqw;
+  max-height: 92cqh;
   width: 100%;
-  box-shadow: 0 24px 60px rgba(0, 0, 0, 0.7);
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 1.2cqh;
+  box-shadow: 0 1.8cqw 4.5cqw rgba(0, 0, 0, 0.7);
 }
 
 .card h1 {
-  font-size: clamp(26px, 2.8vw, 46px);
+  font-size: 2.9cqw;
   color: var(--gold);
   white-space: nowrap;
-  margin-bottom: 8px;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 .card .sub {
-  font-size: clamp(14px, 1.3vw, 20px);
+  font-size: 1.35cqw;
   color: #cbd5e1;
-  margin-bottom: 24px;
   white-space: nowrap;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 .primary-btn {
   background: linear-gradient(135deg, #dc2626, #16a34a);
   color: #ffffff;
-  border: 2px solid var(--gold);
-  border-radius: 16px;
-  padding: 18px 36px;
-  font-size: clamp(18px, 1.6vw, 26px);
+  border: 0.18cqw solid var(--gold);
+  border-radius: 1.2cqw;
+  padding: 1.3cqw 2.6cqw;
+  font-size: 1.75cqw;
   font-weight: 800;
   cursor: pointer;
   white-space: nowrap;
-  box-shadow: 0 10px 28px rgba(0, 0, 0, 0.45);
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  box-shadow: 0 0.8cqw 2cqw rgba(0, 0, 0, 0.45);
 }
 
 .secondary-btn {
-  background: rgba(30, 41, 59, 0.9);
+  background: rgba(30, 41, 59, 0.92);
   color: #e2e8f0;
-  border: 1.5px solid #64748b;
-  border-radius: 12px;
-  padding: 12px 22px;
-  font-size: 16px;
+  border: 0.14cqw solid #64748b;
+  border-radius: 1cqw;
+  padding: 0.85cqw 1.8cqw;
+  font-size: 1.25cqw;
   font-weight: 700;
   cursor: pointer;
   white-space: nowrap;
@@ -262,20 +270,29 @@ html, body {
 
 .qr-wrap {
   background: #ffffff;
-  padding: 14px;
-  border-radius: 20px;
-  display: inline-block;
-  margin: 12px auto 16px;
-  box-shadow: 0 12px 30px rgba(0, 0, 0, 0.5);
+  padding: 1.4cqh;
+  border-radius: 1.5cqw;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 38cqh;
+  height: 38cqh;
+  box-shadow: 0 0.8cqw 2.2cqw rgba(0, 0, 0, 0.5);
+}
+
+.qr-wrap img, .qr-wrap canvas {
+  width: 100% !important;
+  height: 100% !important;
+  object-fit: contain;
+  display: block;
 }
 
 .room-row {
   display: flex;
   align-items: center;
   justify-content: center;
-  gap: 16px;
-  margin-bottom: 14px;
-  font-size: 22px;
+  gap: 1.2cqw;
+  font-size: 1.6cqw;
   font-weight: 800;
   white-space: nowrap;
 }
@@ -283,89 +300,95 @@ html, body {
 .room-code {
   background: #1e293b;
   color: var(--gold);
-  padding: 6px 18px;
-  border-radius: 10px;
-  letter-spacing: 4px;
-  border: 1.5px solid var(--gold);
+  padding: 0.4cqw 1.4cqw;
+  border-radius: 0.8cqw;
+  letter-spacing: 0.35cqw;
+  border: 0.14cqw solid var(--gold);
 }
 
 .hint-line {
-  font-size: 15px;
+  font-size: 1.15cqw;
   color: #94a3b8;
-  margin-bottom: 18px;
   white-space: nowrap;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
-/* Solo Fallback Controls on TV Screen */
+/* Solo Fallback Character Picker & Controls */
 #solo-select {
   position: absolute;
   inset: 0;
-  background: rgba(5, 8, 20, 0.85);
+  background: rgba(5, 8, 20, 0.88);
   display: flex;
   flex-direction: column;
   align-items: center;
   justify-content: center;
-  gap: 20px;
+  gap: 2.2cqh;
   z-index: 45;
+  padding: 3cqh 3cqw;
 }
 
 .solo-title {
-  font-size: 32px;
+  font-size: 2.6cqw;
   font-weight: 800;
   color: var(--gold);
+  white-space: nowrap;
 }
 
 .solo-grid {
   display: flex;
-  gap: 16px;
+  gap: 1.2cqw;
   flex-wrap: wrap;
   justify-content: center;
+  max-width: 86cqw;
 }
 
 .solo-char-btn {
   background: #1e293b;
-  border: 2px solid var(--gold);
-  border-radius: 18px;
-  padding: 12px;
+  border: 0.16cqw solid var(--gold);
+  border-radius: 1.4cqw;
+  padding: 1cqw;
   color: #fff;
-  font-size: 18px;
+  font-size: 1.35cqw;
   font-weight: 800;
   cursor: pointer;
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: 8px;
+  gap: 0.6cqh;
 }
 
 .solo-char-btn img {
-  width: 96px;
-  height: 96px;
+  width: 7.5cqw;
+  height: 7.5cqw;
   border-radius: 50%;
   object-fit: cover;
 }
 
 #solo-pad {
   position: absolute;
-  right: 24px;
-  bottom: 84px;
+  right: 1.8cqw;
+  bottom: 9cqh;
   display: grid;
-  grid-template-columns: repeat(3, 108px);
-  gap: 8px;
+  grid-template-columns: repeat(3, 8.2cqw);
+  gap: 0.6cqw;
   z-index: 35;
 }
 
 #solo-pad button {
-  background: rgba(15, 23, 42, 0.9);
+  background: rgba(15, 23, 42, 0.92);
   color: #fff;
-  border: 1.5px solid var(--gold);
-  border-radius: 14px;
-  padding: 10px 6px;
+  border: 0.14cqw solid var(--gold);
+  border-radius: 1.1cqw;
+  padding: 0.7cqw 0.4cqw;
+  font-size: 1.4cqw;
   font-weight: 700;
   cursor: pointer;
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: 2px;
+  gap: 0.2cqh;
 }
 
 #solo-pad button:disabled {
@@ -374,9 +397,9 @@ html, body {
 }
 
 #solo-pad .dir-dest {
-  font-size: 11px;
+  font-size: 0.9cqw;
   color: var(--gold);
-  max-width: 96px;
+  max-width: 7.4cqw;
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -384,24 +407,24 @@ html, body {
 
 #solo-party {
   position: absolute;
-  right: 24px;
-  bottom: 84px;
+  right: 1.8cqw;
+  bottom: 9cqh;
   display: flex;
-  gap: 10px;
+  gap: 0.8cqw;
   z-index: 35;
 }
 
 /* Bottom-Left 2D Mini-Map Radar */
 #minimap {
   position: absolute;
-  left: 20px;
-  bottom: 20px;
-  width: 168px;
-  height: 168px;
-  border-radius: 18px;
-  border: 2px solid var(--gold);
+  left: 1.6cqw;
+  bottom: 2.2cqh;
+  width: 19cqh;
+  height: 19cqh;
+  border-radius: 1.4cqw;
+  border: 0.16cqw solid var(--gold);
   background: rgba(7, 11, 20, 0.86);
-  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.55);
+  box-shadow: 0 0.6cqw 1.8cqw rgba(0, 0, 0, 0.55);
   z-index: 24;
   pointer-events: none;
 }
@@ -410,26 +433,26 @@ html, body {
 .scores-list {
   display: flex;
   flex-direction: column;
-  gap: 8px;
-  margin-top: 12px;
-  max-height: 360px;
+  gap: 0.8cqh;
+  width: 100%;
+  max-height: 48cqh;
   overflow-y: auto;
 }
 
 .score-row {
   display: flex;
   align-items: center;
-  gap: 12px;
+  gap: 1cqw;
   background: rgba(30, 41, 59, 0.9);
-  border: 1px solid rgba(250, 204, 21, 0.35);
-  border-radius: 12px;
-  padding: 8px 14px;
-  font-size: 18px;
+  border: 0.1cqw solid rgba(250, 204, 21, 0.35);
+  border-radius: 1cqw;
+  padding: 0.6cqh 1.2cqw;
+  font-size: 1.35cqw;
   font-weight: 700;
 }
 
-.s-rank { color: var(--gold); width: 32px; }
-.s-img { width: 36px; height: 36px; border-radius: 50%; object-fit: cover; border: 2px solid var(--gold); }
+.s-rank { color: var(--gold); width: 2.6cqw; }
+.s-img { width: 2.8cqw; height: 2.8cqw; border-radius: 50%; object-fit: cover; border: 0.14cqw solid var(--gold); }
 .s-name { flex: 1; text-align: left; white-space: nowrap; }
-.s-lvl { color: #94a3b8; font-size: 14px; white-space: nowrap; }
+.s-lvl { color: #94a3b8; font-size: 1.1cqw; white-space: nowrap; }
 .s-pts { color: var(--gold); white-space: nowrap; }
