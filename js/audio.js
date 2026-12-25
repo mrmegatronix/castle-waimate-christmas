@@ -175,6 +175,37 @@ class SoundEngine {
     } catch {}
   }
 
+  playJump() {
+    if (!this.ctx || this.muted) return;
+    const t = this.ctx.currentTime;
+    const osc = this.ctx.createOscillator();
+    const g = this.ctx.createGain();
+    osc.type = 'sine';
+    osc.frequency.setValueAtTime(240, t);
+    osc.frequency.exponentialRampToValueAtTime(560, t + 0.14);
+    g.gain.setValueAtTime(0.18, t);
+    g.gain.exponentialRampToValueAtTime(0.001, t + 0.16);
+    osc.connect(g).connect(this.master);
+    osc.start(t);
+    osc.stop(t + 0.17);
+  }
+
+  playHorn() {
+    if (!this.ctx || this.muted) return;
+    const t = this.ctx.currentTime;
+    [392, 493.88].forEach((f) => {
+      const osc = this.ctx.createOscillator();
+      const g = this.ctx.createGain();
+      osc.type = 'sawtooth';
+      osc.frequency.setValueAtTime(f, t);
+      g.gain.setValueAtTime(0.14, t);
+      g.gain.exponentialRampToValueAtTime(0.001, t + 0.28);
+      osc.connect(g).connect(this.master);
+      osc.start(t);
+      osc.stop(t + 0.3);
+    });
+  }
+
   playBark(variant = 0) {
     if (!this.ctx || this.muted) return;
     const now = this.ctx.currentTime;

@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { CastleWaimateWorld } from './world.js';
-import { createPerson, animatePerson, createStormy, createSkylineSleigh, createElf, createBossGoblin } from './characters.js';
+import { createPerson, animatePerson, createStormy, createSkylineSleigh, createElf, createBossGoblin, createLeaderCrown } from './characters.js';
 import { CHARACTERS, LEVELS, pickRandomCrackerNodes } from './levels/level1.js';
 import { fetchWaimateWeather, getWaimateTime, computeSkyTheme } from './weather.js';
 import { sound } from './audio.js';
@@ -55,7 +55,16 @@ class CastleWaimateEngine {
     this.camLookCurrent = new THREE.Vector3(0, 1.2, 2);
 
     this.controllers = new Map();
-    this.peerPlayers = new Map(); // peerId -> { charId, nodeId, pos, target }
+    this.peerPlayers = new Map(); // peerId -> { charId, nodeId, pos, target, joy:{x,y}, jumpV:0, jumpY:0, danceTimer:0 }
+    this.playerScores = new Map(); // charId -> score
+    this.leaderCrown = createLeaderCrown();
+    this.leaderCrown.visible = false;
+    this.world.scene.add(this.leaderCrown);
+    this.primaryJoy = { x: 0, y: 0 };
+    this.primaryJumpV = 0;
+    this.primaryJumpY = 0;
+    this.primaryDanceTimer = 0;
+    this.cameraMode = 'follow'; // follow | closeup | overhead
     this.speedBoostTimer = 0;
     this.maxUnlockedLevel = this._loadProgress();
     this.introTime = 0;
@@ -376,7 +385,43 @@ class CastleWaimateEngine {
       return;
     }
 
-    if (cmd.action === 'move' && ['PLAY_FAMILY', 'PLAY_RINGS', 'PLAY_FIREPIT', 'PLAY_RANDOM', 'BOSS_SHOWDOWN'].includes(this.phase)) {
+    if (cmd.action === 'joy' && ['PLAY_FAMILY', 'PLAY_RINGS', 'PLAY_FIREPIT', 'PLAY_RANDOM', 'BOSS_SHOWDOWN', 'BONUS_PLAY'].includes(this.phase)) {
+      const coop = this.peerPlayers.get(peerId);
+      if (coop && coop.charId !== this.selectedCharId) {
+        coop.joy = { x: Number(cmd.dx) || 0, y: Number(cmd.dy) || 0 };
+      } else {
+        this.primaryJoy = { x: Number(cmd.dx) || 0, y: Number(cmd.dy) || 0 };
+      }
+      return;
+    }
+
+    if (cmd.action === 'jump') {
+      const coop = this.peerPlayers.get(peerId);
+      if (coop && coop.charId !== this.selectedCharId) {
+        if ((coop.jumpY || 0) <= 0.05) { coop.jumpV = 6.8; sound.playJump(); }
+      } else if (this.primaryJumpY <= 0.05) {
+        this.primaryJumpV = 6.8;
+        sound.playJump();
+      }
+      return;
+    }
+
+    if (cmd.action === 'emoteDance') {
+      const coop = this.peerPlayers.get(peerId);
+      if (coop && coop.charId !== this.selectedCharId) coop.danceTimer = 2.6;
+      else this.primaryDanceTimer = 2.6;
+      sound.playFound();
+      return;
+    }
+
+    if (cmd.action === 'cycleCamera') {
+      const modes = ['follow', 'closeup', 'overhead'];
+      this.cameraMode = modes[(modes.indexOf(this.cameraMode) + 1) % modes.length];
+      this.showToast(`🎥 Camera: ${this.cameraMode.toUpperCase()}`, 1800);
+      return;
+    }
+
+    if (cmd.action === 'move' && ['PLAY_FAMILY', 'PLAY_RINGS', 'PLAY_FIREPIT', 'PLAY_RANDOM', 'BOSS_SHOWDOWN', 'BONUS_PLAY'].includes(this.phase)) {
       const coop = this.peerPlayers.get(peerId);
       if (coop && coop.charId !== this.selectedCharId) {
         const nextId = this.level.nodes[coop.nodeId]?.links?.[cmd.dir];
@@ -485,6 +530,31 @@ class CastleWaimateEngine {
       this.world.setFinaleFogClear(false);
       this.world.resetFogOfWar(this.currentNodeId, this.level.nodes);
       this._syncFogVisibility();
+    } else if (this.level.mode === 'CARSHOW') {
+      this.phase = 'BONUS_PLAY';
+      this.totalRings = 0;
+      this.el.statTimer.classList.add('hidden');
+      this.el.soloSicBtn?.classList.add('hidden');
+      CHARACTERS.forEach((c) => this.foundIds.add(c.id));
+      this.world.setFinaleFogClear(true);
+      this._syncFogVisibility();
+      // Park Nikko's White Pearl 2005 Skyline on the front lawn for the Car Show!
+      this.skylineRig = createSkylineSleigh();
+      this.skylineRig.position.set(1.5, 0, 10.5);
+      this.skylineRig.rotation.y = 0.2;
+      this.world.scene.add(this.skylineRig);
+      this.moveToNode('driveway_south');
+      this.showToast('🚗 CAR SHOW! Tap Interact / Prop to rev Tony\'s Falcon, Kaden\'s Bluebird & Nikko\'s Skyline!', 5000);
+    } else if (this.level.mode === 'OVAL') {
+      this.phase = 'BONUS_PLAY';
+      this.timeLeft = this.level.timeLimitSec || 120;
+      this.totalRings = 10;
+      this.el.statTimer.classList.remove('hidden');
+      CHARACTERS.forEach((c) => this.foundIds.add(c.id));
+      this.world.setFinaleFogClear(true);
+      this._syncFogVisibility();
+      this.world.spawnCrackers(pickRandomCrackerNodes(10), this.level.nodes);
+      this.showToast('⚽ WAIMATE OVAL KICK-ABOUT! Use Free-Roam Joystick or Waypoints to grab 10 crackers in 2:00!', 5000);
     } else {
       // Levels 2–10: Random Generator + 5:00 Timer + Naughty Elves + Stormy Ally + Level 10 Boss Goblin!
       this.timeLeft = this.level.timeLimitSec || 300;
@@ -544,6 +614,17 @@ class CastleWaimateEngine {
   }
 
   _interactProp(nodeId) {
+    if (this.level.mode === 'CARSHOW') {
+      this.world.revCar('falcon');
+      this.world.revCar('bluebird');
+      sound.playCarRev('v8');
+      setTimeout(() => sound.playCarRev('turbo'), 350);
+      setTimeout(() => sound.playHorn(), 750);
+      this.world.launchFirework(6.5, 9, 9.2);
+      this.score += 50;
+      this.showToast('🚗 REV BATTLE! Blue Falcon V8 + Silver Bluebird + White Pearl Skyline! (+50)', 2600);
+      return;
+    }
     if (nodeId === 'front_yard') {
       this.world.kickSoccerBall();
       sound.playStep();
@@ -700,7 +781,7 @@ class CastleWaimateEngine {
         this._saveHighScore('Level 1 Cleared');
         this.startFinale();
       }
-    } else if (this.phase === 'PLAY_RANDOM' || this.phase === 'BOSS_SHOWDOWN') {
+    } else if (this.phase === 'PLAY_RANDOM' || this.phase === 'BOSS_SHOWDOWN' || this.phase === 'BONUS_PLAY') {
       if (this.world.collectCracker(nodeId)) {
         this.ringsCollected++;
         this.score += 100;
@@ -708,11 +789,16 @@ class CastleWaimateEngine {
         sound.playRing();
         this.showToast(`Cracker ${this.ringsCollected}/${this.totalRings} grabbed! (+100) 🧨`, 2000);
 
-        if (this.ringsCollected >= this.totalRings) {
+        if (this.ringsCollected >= this.totalRings && this.totalRings > 0) {
           const timeBonus = Math.round(this.timeLeft);
           this.score += timeBonus;
           if (this.phase === 'BOSS_SHOWDOWN') {
             this.triggerMegaStormyBossEat();
+          } else if (this.phase === 'BONUS_PLAY') {
+            this._saveHighScore('Waimate Oval Bonus Cleared');
+            this.showToast(`🏆 WAIMATE OVAL COMPLETE! +${timeBonus} Time Bonus!`, 4500);
+            sound.playFound();
+            this.world.launchFirework();
           } else {
             this._unlockLevel((this.level.levelNumber || 2) + 1);
             this._saveHighScore(`Level ${this.level.levelNumber} Cleared`);
@@ -890,6 +976,7 @@ class CastleWaimateEngine {
         dirs,
         score: Math.round(this.score),
         timeLeft: Math.ceil(this.timeLeft),
+        hasTimer: ['PLAY_RANDOM', 'BOSS_SHOWDOWN'].includes(this.phase) || this.level.mode === 'OVAL',
         familyFound: Math.max(0, this.foundIds.size - 1),
         ringsCollected: this.ringsCollected,
         totalRings: this.totalRings,
@@ -1137,40 +1224,108 @@ class CastleWaimateEngine {
         this.showToast('Explore the mist around Castle Waimate & find the family!', 4200);
         this._broadcast();
       }
-    } else if (['PLAY_FAMILY', 'PLAY_RINGS', 'PLAY_FIREPIT', 'PLAY_RANDOM', 'BOSS_SHOWDOWN'].includes(this.phase) && this.selectedCharId) {
+    } else if (['PLAY_FAMILY', 'PLAY_RINGS', 'PLAY_FIREPIT', 'PLAY_RANDOM', 'BOSS_SHOWDOWN', 'BONUS_PLAY'].includes(this.phase) && this.selectedCharId) {
       if (this.speedBoostTimer > 0) this.speedBoostTimer = Math.max(0, this.speedBoostTimer - dt);
+      if (this.primaryDanceTimer > 0) this.primaryDanceTimer = Math.max(0, this.primaryDanceTimer - dt);
       const walkSpeed = this.speedBoostTimer > 0 ? 15.5 : 8.5;
       const player = this.people.get(this.selectedCharId);
-      const dist = this.playerPos.distanceTo(this.playerTarget);
-      if (dist > 0.08) {
-        const dir = this.playerTarget.clone().sub(this.playerPos).normalize();
-        const step = Math.min(dist, dt * walkSpeed);
-        this.playerPos.addScaledVector(dir, step);
-        player.rotation.y = Math.atan2(dir.x, dir.z);
-        animatePerson(player, dt, 'walk', this.elapsed);
-      } else {
-        this.isMoving = false;
-        animatePerson(player, dt, 'idle', this.elapsed);
-      }
-      player.position.copy(this.playerPos);
 
-      // Update any Co-Op players controlled by additional phones!
+      // Jump physics
+      if (this.primaryJumpY > 0 || this.primaryJumpV > 0) {
+        this.primaryJumpY += this.primaryJumpV * dt;
+        this.primaryJumpV -= 18 * dt;
+        if (this.primaryJumpY <= 0) { this.primaryJumpY = 0; this.primaryJumpV = 0; }
+      }
+
+      // Free-Roam Analog Joystick OR Waypoint movement
+      const joyMag = Math.hypot(this.primaryJoy.x, this.primaryJoy.y);
+      if (joyMag > 0.12) {
+        this.isMoving = true;
+        this.playerPos.x += this.primaryJoy.x * walkSpeed * dt;
+        this.playerPos.z += this.primaryJoy.y * walkSpeed * dt;
+        this.world.clampFreeRoamPos(this.playerPos, this.level.mode === 'OVAL');
+        this.playerTarget.copy(this.playerPos);
+        player.rotation.y = Math.atan2(this.primaryJoy.x, this.primaryJoy.y);
+        animatePerson(player, dt, 'walk', this.elapsed);
+
+        // Auto-detect nearest property node for Fog of War & pickups!
+        for (const n of Object.values(this.level.nodes)) {
+          const nd = Math.hypot(this.playerPos.x - n.pos[0], this.playerPos.z - n.pos[2]);
+          if (nd < 2.6 && n.id !== this.currentNodeId) {
+            this.currentNodeId = n.id;
+            this.world.revealNode(n.id, this.level.nodes);
+            this._syncFogVisibility();
+            this.world.highlightCurrentNode(n.id);
+            this._checkNodePickup(n.id, false);
+            break;
+          }
+        }
+      } else {
+        const dist = this.playerPos.distanceTo(this.playerTarget);
+        if (dist > 0.08) {
+          const dir = this.playerTarget.clone().sub(this.playerPos).normalize();
+          const step = Math.min(dist, dt * walkSpeed);
+          this.playerPos.addScaledVector(dir, step);
+          player.rotation.y = Math.atan2(dir.x, dir.z);
+          animatePerson(player, dt, 'walk', this.elapsed);
+        } else {
+          this.isMoving = false;
+          animatePerson(player, dt, this.primaryDanceTimer > 0 ? 'dance' : 'idle', this.elapsed);
+        }
+      }
+      player.position.set(this.playerPos.x, this.primaryJumpY, this.playerPos.z);
+
+      // Float Co-Op Leader Crown above primary/leading player when Co-Op active
+      if (this.peerPlayers.size > 1) {
+        this.leaderCrown.visible = true;
+        this.leaderCrown.position.set(player.position.x, player.position.y + 3.0, player.position.z);
+        this.leaderCrown.rotation.y = this.elapsed * 2.2;
+      } else {
+        this.leaderCrown.visible = false;
+      }
+
+      // Update Co-Op players (supporting both Waypoint & Free-Roam Joystick!)
       const coopChars = new Set();
       for (const coop of this.peerPlayers.values()) {
         if (coop.charId === this.selectedCharId) continue;
         coopChars.add(coop.charId);
         const cp = this.people.get(coop.charId);
         if (!cp) continue;
-        const cd = coop.pos.distanceTo(coop.target);
-        if (cd > 0.08) {
-          const v = coop.target.clone().sub(coop.pos).normalize();
-          coop.pos.addScaledVector(v, Math.min(cd, dt * walkSpeed));
-          cp.rotation.y = Math.atan2(v.x, v.z);
-          animatePerson(cp, dt, 'walk', this.elapsed);
-        } else {
-          animatePerson(cp, dt, 'idle', this.elapsed);
+        if (coop.danceTimer > 0) coop.danceTimer = Math.max(0, coop.danceTimer - dt);
+        if ((coop.jumpY || 0) > 0 || (coop.jumpV || 0) > 0) {
+          coop.jumpY = (coop.jumpY || 0) + (coop.jumpV || 0) * dt;
+          coop.jumpV = (coop.jumpV || 0) - 18 * dt;
+          if (coop.jumpY <= 0) { coop.jumpY = 0; coop.jumpV = 0; }
         }
-        cp.position.copy(coop.pos);
+        const cj = coop.joy || { x: 0, y: 0 };
+        if (Math.hypot(cj.x, cj.y) > 0.12) {
+          coop.pos.x += cj.x * walkSpeed * dt;
+          coop.pos.z += cj.y * walkSpeed * dt;
+          this.world.clampFreeRoamPos(coop.pos, this.level.mode === 'OVAL');
+          coop.target.copy(coop.pos);
+          cp.rotation.y = Math.atan2(cj.x, cj.y);
+          animatePerson(cp, dt, 'walk', this.elapsed);
+          for (const n of Object.values(this.level.nodes)) {
+            if (Math.hypot(coop.pos.x - n.pos[0], coop.pos.z - n.pos[2]) < 2.6 && n.id !== coop.nodeId) {
+              coop.nodeId = n.id;
+              this.world.revealNode(n.id, this.level.nodes);
+              this._syncFogVisibility();
+              this._checkNodePickup(n.id, false);
+              break;
+            }
+          }
+        } else {
+          const cd = coop.pos.distanceTo(coop.target);
+          if (cd > 0.08) {
+            const v = coop.target.clone().sub(coop.pos).normalize();
+            coop.pos.addScaledVector(v, Math.min(cd, dt * walkSpeed));
+            cp.rotation.y = Math.atan2(v.x, v.z);
+            animatePerson(cp, dt, 'walk', this.elapsed);
+          } else {
+            animatePerson(cp, dt, coop.danceTimer > 0 ? 'dance' : 'idle', this.elapsed);
+          }
+        }
+        cp.position.set(coop.pos.x, coop.jumpY || 0, coop.pos.z);
       }
 
       let followIdx = 1;
@@ -1208,7 +1363,13 @@ class CastleWaimateEngine {
         this.idleTime += dt;
       }
 
-      if (this.idleTime > 1.2) {
+      if (this.cameraMode === 'overhead') {
+        this.camPosTarget.set(this.playerPos.x * 0.5, 29, this.playerPos.z + 4);
+        this.camLookTarget.set(this.playerPos.x * 0.5, 0, this.playerPos.z - 2);
+      } else if (this.cameraMode === 'closeup') {
+        this.camPosTarget.set(this.playerPos.x, 4.4, this.playerPos.z + 6.4);
+        this.camLookTarget.set(this.playerPos.x, 1.5, this.playerPos.z);
+      } else if (this.idleTime > 1.2) {
         // Cinematic zoom-in & slow hero orbit when character stops
         const blend = Math.min(1, (this.idleTime - 1.2) / 2.2);
         const orbitAng = (this.idleTime - 1.2) * 0.42;

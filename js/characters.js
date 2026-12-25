@@ -693,3 +693,18 @@ export function createBossGoblin() {
   g.userData = { alive: true, nodeId: 'firepit', moveTimer: 2.0, armL, armR };
   return g;
 }
+
+export function createLeaderCrown() {
+  const grp = new THREE.Group();
+  const goldMat = new THREE.MeshStandardMaterial({ color: 0xfacc15, emissive: 0xb45309, emissiveIntensity: 0.5, metalness: 0.9, roughness: 0.15 });
+  const base = new THREE.Mesh(new THREE.TorusGeometry(0.32, 0.06, 8, 16), goldMat);
+  base.rotation.x = Math.PI / 2;
+  grp.add(base);
+  for (let i = 0; i < 5; i++) {
+    const a = (i / 5) * Math.PI * 2;
+    const pt = new THREE.Mesh(new THREE.ConeGeometry(0.08, 0.24, 6), goldMat);
+    pt.position.set(Math.cos(a) * 0.3, 0.14, Math.sin(a) * 0.3);
+    grp.add(pt);
+  }
+  return grp;
+}

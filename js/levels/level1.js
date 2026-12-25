@@ -195,3 +195,33 @@ for (let n = 2; n <= 10; n++) {
     firepitNode: 'firepit',
   });
 }
+
+// Bonus Modes (unlocked after completing Level 1!)
+LEVELS.push(
+  {
+    id: 'bonus_carshow',
+    levelNumber: 2,
+    isBonus: true,
+    mode: 'CARSHOW',
+    name: '🚗 Bonus: Castle Waimate Car Show & Rev Battle',
+    subtitle: 'Rev Tony\'s Falcon, Kaden\'s Bluebird & Nikko\'s Skyline with horn & sparks!',
+    unlocked: false,
+    nodes: PROPERTY_NODES,
+    crackerNodes: [],
+    firepitNode: 'firepit',
+  },
+  {
+    id: 'bonus_oval',
+    levelNumber: 2,
+    isBonus: true,
+    mode: 'OVAL',
+    name: '⚽ Bonus: Waimate Oval Kick-About',
+    subtitle: '2-minute free-roam golden target & cracker dash across the yard & oval!',
+    unlocked: false,
+    timeLimitSec: 120,
+    elfCount: 1,
+    nodes: PROPERTY_NODES,
+    crackerNodes: pickRandomCrackerNodes(10),
+    firepitNode: 'firepit',
+  }
+);

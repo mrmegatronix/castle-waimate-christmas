@@ -1,5 +1,43 @@
 import * as THREE from 'three';
 
+function makeProceduralTexture(kind) {
+  const c = document.createElement('canvas');
+  c.width = 256;
+  c.height = 256;
+  const ctx = c.getContext('2d');
+  if (kind === 'grass') {
+    ctx.fillStyle = '#2d6e33';
+    ctx.fillRect(0, 0, 256, 256);
+    for (let i = 0; i < 900; i++) {
+      ctx.fillStyle = i % 2 === 0 ? 'rgba(74, 222, 128, 0.16)' : 'rgba(20, 83, 45, 0.22)';
+      ctx.fillRect(Math.random() * 256, Math.random() * 256, 3, 7);
+    }
+  } else if (kind === 'weatherboard') {
+    ctx.fillStyle = '#f7f2e4';
+    ctx.fillRect(0, 0, 256, 256);
+    for (let y = 0; y < 256; y += 24) {
+      ctx.fillStyle = 'rgba(120, 113, 108, 0.22)';
+      ctx.fillRect(0, y, 256, 3);
+      ctx.fillStyle = 'rgba(255, 255, 255, 0.45)';
+      ctx.fillRect(0, y + 3, 256, 2);
+    }
+  } else if (kind === 'asphalt') {
+    ctx.fillStyle = '#334155';
+    ctx.fillRect(0, 0, 256, 256);
+    for (let i = 0; i < 650; i++) {
+      ctx.fillStyle = i % 2 === 0 ? 'rgba(255,255,255,0.06)' : 'rgba(0,0,0,0.12)';
+      ctx.fillRect(Math.random() * 256, Math.random() * 256, 3, 3);
+    }
+    ctx.fillStyle = 'rgba(250, 204, 21, 0.65)';
+    ctx.fillRect(32, 124, 96, 8);
+  }
+  const tex = new THREE.CanvasTexture(c);
+  tex.wrapS = THREE.RepeatWrapping;
+  tex.wrapT = THREE.RepeatWrapping;
+  tex.colorSpace = THREE.SRGBColorSpace;
+  return tex;
+}
+
 export class CastleWaimateWorld {
   constructor(canvas) {
     this.canvas = canvas;
@@ -183,6 +221,32 @@ export class CastleWaimateWorld {
     this.rainMat = new THREE.PointsMaterial({ color: 0x93c5fd, size: 0.2, transparent: true, opacity: 0 });
     this.rainPoints = new THREE.Points(rainGeo, this.rainMat);
     this.scene.add(this.rainPoints);
+
+    // Wind-blown leaves (speed scales with Waimate live windKmh)
+    const leafGeo = new THREE.BufferGeometry();
+    const leafPos = new Float32Array(70 * 3);
+    for (let i = 0; i < 70; i++) {
+      leafPos[i * 3] = (Math.random() - 0.5) * 54;
+      leafPos[i * 3 + 1] = 0.6 + Math.random() * 7;
+      leafPos[i * 3 + 2] = (Math.random() - 0.5) * 54;
+    }
+    leafGeo.setAttribute('position', new THREE.BufferAttribute(leafPos, 3));
+    this.leafMat = new THREE.PointsMaterial({ color: 0x86efac, size: 0.26, transparent: true, opacity: 0.65 });
+    this.leafPoints = new THREE.Points(leafGeo, this.leafMat);
+    this.windSpeed = 1.2;
+    this.scene.add(this.leafPoints);
+
+    // Rain puddles (visible when raining in Waimate)
+    this.puddles = [];
+    const pudMat = new THREE.MeshPhysicalMaterial({ color: 0x60a5fa, metalness: 0.7, roughness: 0.08, transparent: true, opacity: 0 });
+    this.pudMat = pudMat;
+    [[-3, 10], [8.5, 11], [-2, -7], [4, -14]].forEach(([px, pz]) => {
+      const pd = new THREE.Mesh(new THREE.CircleGeometry(1.4, 16), pudMat);
+      pd.rotation.x = -Math.PI / 2;
+      pd.position.set(px, 0.035, pz);
+      this.scene.add(pd);
+      this.puddles.push(pd);
+    });
   }
 
   applyWeatherTheme(theme, weather) {
@@ -203,6 +267,8 @@ export class CastleWaimateWorld {
     this.sun.intensity = theme.sunIntensity;
     this.starsMat.opacity = theme.stars;
     this.rainMat.opacity = weather.rain > 0 ? Math.min(0.75, weather.rain * 0.85) : 0;
+    if (this.pudMat) this.pudMat.opacity = weather.rain > 0 ? 0.55 : 0;
+    this.windSpeed = Math.max(0.6, (weather.windKmh || 10) / 10);
   }
 
   setFinaleFogClear(clear) {
@@ -213,10 +279,15 @@ export class CastleWaimateWorld {
   }
 
   _buildProperty() {
-    // Expanded Castle Waimate Lawn
+    const grassTex = makeProceduralTexture('grass');
+    grassTex.repeat.set(16, 16);
+    const roadTex = makeProceduralTexture('asphalt');
+    roadTex.repeat.set(22, 1);
+
+    // Expanded Castle Waimate Lawn with procedural grass texture
     const lawn = new THREE.Mesh(
       new THREE.PlaneGeometry(78, 84),
-      new THREE.MeshStandardMaterial({ color: 0x2f7135, roughness: 0.92 })
+      new THREE.MeshStandardMaterial({ map: grassTex, roughness: 0.92 })
     );
     lawn.rotation.x = -Math.PI / 2;
     lawn.position.set(0, 0, -8);
@@ -226,7 +297,7 @@ export class CastleWaimateWorld {
     // Waimate Sports Reserve / Cricket Oval behind property
     const oval = new THREE.Mesh(
       new THREE.PlaneGeometry(220, 90),
-      new THREE.MeshStandardMaterial({ color: 0x3b803d, roughness: 0.95 })
+      new THREE.MeshStandardMaterial({ map: grassTex, color: 0xbef2c4, roughness: 0.95 })
     );
     oval.rotation.x = -Math.PI / 2;
     oval.position.set(0, -0.04, -84);
@@ -242,7 +313,7 @@ export class CastleWaimateWorld {
     // Road asphalt + kerb + footpath (wider boundaries)
     const road = new THREE.Mesh(
       new THREE.PlaneGeometry(200, 11),
-      new THREE.MeshStandardMaterial({ color: 0x334155, roughness: 0.9 })
+      new THREE.MeshStandardMaterial({ map: roadTex, roughness: 0.88 })
     );
     road.rotation.x = -Math.PI / 2;
     road.position.set(0, 0.02, 21.5);
@@ -308,8 +379,10 @@ export class CastleWaimateWorld {
     box.position.set(1.3, 1.18, 13.8);
     this.scene.add(post, box);
 
-    // === DETAILED HOUSE: 3 Hughes Street (Weatherboard + Trim + Glowing Windows + Open Kitchen) ===
-    const wallMat = new THREE.MeshStandardMaterial({ color: 0xf7f2e4, roughness: 0.75 });
+    // === DETAILED HOUSE: Castle Waimate (Procedural Weatherboard + Trim + Glowing Windows + Open Kitchen) ===
+    const wbTex = makeProceduralTexture('weatherboard');
+    wbTex.repeat.set(3, 2);
+    const wallMat = new THREE.MeshStandardMaterial({ map: wbTex, roughness: 0.72 });
     const trimMat = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.5 });
     const roofMat = new THREE.MeshStandardMaterial({ color: 0x2c5e44, roughness: 0.65 });
     const floorMat = new THREE.MeshStandardMaterial({ color: 0xd6c3a5, roughness: 0.8 });
@@ -805,6 +878,32 @@ export class CastleWaimateWorld {
     this.powerupMeshes.clear();
   }
 
+  // Lightweight AABB collision bounds for Free-Roam Analog Joystick mode
+  clampFreeRoamPos(pos, allowOval = false) {
+    pos.x = Math.max(-29, Math.min(29, pos.x));
+    pos.z = Math.max(allowOval ? -58 : -33, Math.min(18, pos.z));
+    // Keep player out of solid enclosed west wing & Tony's parked Falcon
+    const boxes = [
+      { minX: -7.5, maxX: -2.6, minZ: -5.1, maxZ: 4.3 }, // House West Wing
+      { minX: 5.2, maxX: 7.8, minZ: 6.6, maxZ: 11.8 },   // Tony's Falcon
+      { minX: 10.2, maxX: 12.5, minZ: -1.4, maxZ: 3.1 }, // Kaden's Bluebird
+    ];
+    for (const b of boxes) {
+      if (pos.x > b.minX && pos.x < b.maxX && pos.z > b.minZ && pos.z < b.maxZ) {
+        const dl = Math.abs(pos.x - b.minX);
+        const dr = Math.abs(b.maxX - pos.x);
+        const dt = Math.abs(pos.z - b.minZ);
+        const db = Math.abs(b.maxZ - pos.z);
+        const m = Math.min(dl, dr, dt, db);
+        if (m === dl) pos.x = b.minX;
+        else if (m === dr) pos.x = b.maxX;
+        else if (m === dt) pos.z = b.minZ;
+        else pos.z = b.maxZ;
+      }
+    }
+    return pos;
+  }
+
   pointCompass(fromPos, targetPos) {
     if (!this.compassArrow) return;
     if (!targetPos) {
@@ -953,6 +1052,19 @@ export class CastleWaimateWorld {
     for (const c of this.crackerMeshes.values()) {
       c.rotation.y = time * 2.8;
       c.position.y = 1.55 + Math.sin(time * 4 + c.position.x) * 0.22;
+    }
+
+    // Wind-blown leaves
+    if (this.leafPoints) {
+      const attr = this.leafPoints.geometry.attributes.position;
+      for (let i = 0; i < attr.count; i++) {
+        let x = attr.getX(i) + dt * this.windSpeed * 2.1;
+        let y = attr.getY(i) - dt * 0.45 + Math.sin(time * 2 + i) * dt * 0.35;
+        if (x > 27) x = -27;
+        if (y < 0.3) y = 7.2;
+        attr.setXYZ(i, x, y, attr.getZ(i));
+      }
+      attr.needsUpdate = true;
     }
 
     // Rain

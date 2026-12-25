@@ -35,13 +35,13 @@
       <div id="char-grid" class="char-grid"></div>
     </section>
 
-    <!-- Level Select (Levels 1–10) -->
+    <!-- Level Select (Levels 1–10 + Bonus Modes) -->
     <section id="view-level" class="panel hidden">
-      <h2>Choose Level (1–10)</h2>
+      <h2>Choose Level</h2>
       <div id="level-list" style="display:flex;flex-direction:column;gap:10px;max-height:76dvh;overflow-y:auto;"></div>
     </section>
 
-    <!-- Gameplay Directional Story Controller -->
+    <!-- Gameplay Controller (Dual Mode: Waypoints + Free-Roam Analog Joystick) -->
     <section id="view-play" class="panel hidden">
       <div class="stats-bar">
         <span id="c-family">👨‍👩‍👧‍👦 0/4</span>
@@ -50,8 +50,17 @@
         <span id="c-timer" class="hidden">⏱️ 5:00</span>
       </div>
       <div class="loc-banner" id="c-location">📍 Castle Waimate</div>
+
+      <!-- Mode Switcher -->
+      <div class="mode-toggle">
+        <button class="mode-btn active" id="mode-waypoint">📍 Waypoints</button>
+        <button class="mode-btn" id="mode-joystick">🕹️ Free-Roam</button>
+      </div>
+
       <button id="btn-sic-stormy" class="btn-primary hidden" style="width:100%;">🐶 Sic Stormy on Elves / Boss!</button>
-      <div class="dpad">
+
+      <!-- Waypoint D-Pad -->
+      <div id="pad-waypoint" class="dpad">
         <div></div>
         <button class="pad-btn" data-dir="forward">
           <span class="arrow">⬆️</span>
@@ -77,6 +86,21 @@
         </button>
         <div></div>
       </div>
+
+      <!-- Free-Roam Virtual Analog Thumbstick -->
+      <div id="pad-joystick" class="joy-area hidden">
+        <div class="joy-base" id="joy-base">
+          <div class="joy-knob" id="joy-knob"></div>
+        </div>
+      </div>
+
+      <!-- Quick Action & Camera Bar -->
+      <div class="action-bar">
+        <button class="mini-act-btn" id="btn-jump"><span>🦘</span><span>Jump</span></button>
+        <button class="mini-act-btn" id="btn-dance"><span>💃</span><span>Dance</span></button>
+        <button class="mini-act-btn" id="btn-cam"><span>🎥</span><span>Camera</span></button>
+        <button class="mini-act-btn" id="btn-prop"><span>✨</span><span>Prop</span></button>
+      </div>
     </section>
 
     <!-- Finale Party & Stormy Controller -->
@@ -88,7 +112,7 @@
         <button class="party-btn" data-party="spin"><span class="emoji">🌀</span><span>Stormy SPIN!</span></button>
         <button class="party-btn" data-party="firework"><span class="emoji">🎆</span><span>FIREWORKS!</span></button>
       </div>
-      <button class="btn-primary" data-party="nextLevel" style="width:100%;margin-top:8px;">▶ Play Random Elf Levels (2–10)!</button>
+      <button class="btn-primary" data-party="nextLevel" style="width:100%;margin-top:8px;">▶ Play Next Level!</button>
     </section>
   </main>
 
@@ -97,7 +121,9 @@
 
     const params = new URLSearchParams(location.search);
     const localMode = params.get('local') === '1';
-    let roomCode = (params.get('room') || '').toUpperCase();
+    let roomCode = (params.get('room') || sessionStorage.getItem('cw_room') || '').toUpperCase();
+    let savedChar = sessionStorage.getItem('cw_char') || '';
+    let currentPhase = 'BOOT';
 
     const views = {
       join: document.getElementById('view-join'),
@@ -111,24 +137,104 @@
     const waitMsg = document.getElementById('wait-msg');
 
     let net = null;
-    let charRendered = false;
-    let levelRendered = false;
 
     function showView(name) {
       Object.entries(views).forEach(([k, el]) => el.classList.toggle('hidden', k !== name));
     }
 
-    function send(payload) {
-      if (navigator.vibrate) navigator.vibrate(18);
+    function send(payload, vib = 18) {
+      if (navigator.vibrate && vib) navigator.vibrate(vib);
       net?.sendCommand(payload);
     }
 
+    // Dual Mode Toggle (Waypoint vs Free-Roam Joystick)
+    const btnWp = document.getElementById('mode-waypoint');
+    const btnJoy = document.getElementById('mode-joystick');
+    const padWp = document.getElementById('pad-waypoint');
+    const padJoy = document.getElementById('pad-joystick');
+
+    function setControlMode(mode) {
+      const isJoy = mode === 'joystick';
+      btnWp.classList.toggle('active', !isJoy);
+      btnJoy.classList.toggle('active', isJoy);
+      padWp.classList.toggle('hidden', isJoy);
+      padJoy.classList.toggle('hidden', !isJoy);
+      if (!isJoy) send({ action: 'joy', dx: 0, dy: 0 }, 0);
+    }
+    btnWp.addEventListener('click', () => setControlMode('waypoint'));
+    btnJoy.addEventListener('click', () => setControlMode('joystick'));
+
+    // Virtual Analog Thumbstick (20Hz throttled vector)
+    const joyBase = document.getElementById('joy-base');
+    const joyKnob = document.getElementById('joy-knob');
+    let joyActive = false;
+    let lastJoySent = 0;
+
+    function updateJoy(clientX, clientY) {
+      const rect = joyBase.getBoundingClientRect();
+      const cx = rect.left + rect.width / 2;
+      const cy = rect.top + rect.height / 2;
+      const maxR = rect.width * 0.36;
+      let dx = clientX - cx;
+      let dy = clientY - cy;
+      const dist = Math.hypot(dx, dy);
+      if (dist > maxR) {
+        dx = (dx / dist) * maxR;
+        dy = (dy / dist) * maxR;
+      }
+      joyKnob.style.transform = `translate(${dx}px, ${dy}px)`;
+      const now = performance.now();
+      if (now - lastJoySent > 50) {
+        lastJoySent = now;
+        send({ action: 'joy', dx: +(dx / maxR).toFixed(2), dy: +(dy / maxR).toFixed(2) }, 0);
+      }
+    }
+
+    function resetJoy() {
+      if (!joyActive) return;
+      joyActive = false;
+      joyKnob.style.transform = 'translate(0px, 0px)';
+      send({ action: 'joy', dx: 0, dy: 0 }, 0);
+    }
+
+    joyBase.addEventListener('pointerdown', (e) => {
+      joyActive = true;
+      joyBase.setPointerCapture(e.pointerId);
+      updateJoy(e.clientX, e.clientY);
+    });
+    joyBase.addEventListener('pointermove', (e) => {
+      if (joyActive) updateJoy(e.clientX, e.clientY);
+    });
+    joyBase.addEventListener('pointerup', resetJoy);
+    joyBase.addEventListener('pointercancel', resetJoy);
+
+    // Shake-to-Trigger (Sic Stormy / Launch Firework / Interact)
+    let lastShake = 0;
+    window.addEventListener('devicemotion', (e) => {
+      const a = e.accelerationIncludingGravity;
+      if (!a) return;
+      const mag = Math.hypot(a.x || 0, a.y || 0, a.z || 0);
+      const now = Date.now();
+      if (mag > 25 && now - lastShake > 1200) {
+        lastShake = now;
+        if (currentPhase === 'FINALE_PARTY') send({ action: 'firework' }, [30, 40, 30]);
+        else if (currentPhase === 'PLAY_RANDOM' || currentPhase === 'BOSS_SHOWDOWN') send({ action: 'sicStormy' }, [40, 30, 40]);
+        else send({ action: 'interact' }, 30);
+      }
+    });
+
     function handleState(s) {
       if (!s) return;
+      currentPhase = s.phase;
+      if (s.myCharId) {
+        savedChar = s.myCharId;
+        sessionStorage.setItem('cw_char', savedChar);
+      }
+
       if (s.phase === 'BOOT' || s.phase === 'PAIRING') {
         waitMsg.textContent = 'Connected! Waiting for TV...';
         showView('wait');
-      } else if (s.phase === 'SELECT_CHAR' || (!s.myCharId && ['PLAY_FAMILY', 'PLAY_RINGS', 'PLAY_FIREPIT', 'PLAY_RANDOM', 'BOSS_SHOWDOWN'].includes(s.phase))) {
+      } else if (s.phase === 'SELECT_CHAR' || (!s.myCharId && ['PLAY_FAMILY', 'PLAY_RINGS', 'PLAY_FIREPIT', 'PLAY_RANDOM', 'BOSS_SHOWDOWN', 'BONUS_PLAY'].includes(s.phase))) {
         if (s.characters) {
           const taken = new Set(s.takenChars || []);
           const grid = document.getElementById('char-grid');
@@ -141,8 +247,11 @@
               <span class="crole">${isTaken ? 'In Game' : c.role}</span>
             </button>`;
           }).join('');
-          grid.querySelectorAll('[data-char]').forEach((b) => {
-            b.addEventListener('click', () => send({ action: 'selectChar', charId: b.dataset.char }));
+          grid.querySelectorAll('[data-char]:not([disabled])').forEach((b) => {
+            b.addEventListener('click', () => {
+              sessionStorage.setItem('cw_char', b.dataset.char);
+              send({ action: 'selectChar', charId: b.dataset.char });
+            });
           });
         }
         showView('char');
@@ -160,19 +269,19 @@
           });
         }
         showView('level');
-      } else if (['PLAY_FAMILY', 'PLAY_RINGS', 'PLAY_FIREPIT', 'PLAY_RANDOM', 'BOSS_SHOWDOWN'].includes(s.phase)) {
-        const isRandom = s.phase === 'PLAY_RANDOM' || s.phase === 'BOSS_SHOWDOWN';
+      } else if (['PLAY_FAMILY', 'PLAY_RINGS', 'PLAY_FIREPIT', 'PLAY_RANDOM', 'BOSS_SHOWDOWN', 'BONUS_PLAY'].includes(s.phase)) {
+        const isRandom = s.phase === 'PLAY_RANDOM' || s.phase === 'BOSS_SHOWDOWN' || s.phase === 'BONUS_PLAY';
         document.getElementById('c-family').textContent = isRandom ? `Lvl ${s.levelNumber}` : `👨‍👩‍👧‍👦 ${s.familyFound}/4`;
         document.getElementById('c-rings').textContent = `🧨 ${s.ringsCollected}/${s.totalRings}`;
         document.getElementById('c-score').textContent = `⭐ ${s.score || 0}`;
         const tEl = document.getElementById('c-timer');
-        tEl.classList.toggle('hidden', !isRandom);
-        if (isRandom) {
+        tEl.classList.toggle('hidden', !s.hasTimer);
+        if (s.hasTimer) {
           const m = String(Math.floor((s.timeLeft || 0) / 60)).padStart(2, '0');
           const sec = String((s.timeLeft || 0) % 60).padStart(2, '0');
           tEl.textContent = `⏱️ ${m}:${sec}`;
         }
-        document.getElementById('btn-sic-stormy').classList.toggle('hidden', !isRandom);
+        document.getElementById('btn-sic-stormy').classList.toggle('hidden', !(s.phase === 'PLAY_RANDOM' || s.phase === 'BOSS_SHOWDOWN'));
         document.getElementById('c-location').textContent = `📍 ${s.locationLabel}`;
         document.querySelectorAll('[data-dir]').forEach((btn) => {
           const dest = s.dirs?.[btn.dataset.dir];
@@ -197,6 +306,7 @@
     function startConnect(code) {
       roomCode = code.trim().toUpperCase();
       if (!roomCode) return;
+      sessionStorage.setItem('cw_room', roomCode);
       showView('wait');
       net = new ControllerNetwork(roomCode, {
         localMode,
@@ -213,7 +323,11 @@
       btn.addEventListener('click', () => send({ action: 'move', dir: btn.dataset.dir }));
     });
     document.getElementById('btn-interact').addEventListener('click', () => send({ action: 'interact' }));
-    document.getElementById('btn-sic-stormy').addEventListener('click', () => send({ action: 'sicStormy' }));
+    document.getElementById('btn-prop').addEventListener('click', () => send({ action: 'interact' }));
+    document.getElementById('btn-jump').addEventListener('click', () => send({ action: 'jump' }, 25));
+    document.getElementById('btn-dance').addEventListener('click', () => send({ action: 'emoteDance' }, 25));
+    document.getElementById('btn-cam').addEventListener('click', () => send({ action: 'cycleCamera' }, 15));
+    document.getElementById('btn-sic-stormy').addEventListener('click', () => send({ action: 'sicStormy' }, [30, 30, 30]));
     document.querySelectorAll('[data-party]').forEach((btn) => {
       btn.addEventListener('click', () => send({ action: btn.dataset.party }));
     });
