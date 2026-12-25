@@ -293,29 +293,43 @@ export function createStormy() {
 export function createSkylineSleigh() {
   const rig = new THREE.Group();
 
-  // White Nissan Skyline (R34-inspired low-poly hero car!)
+  // White Pearl 2005 Nissan Skyline (V35) with Dark Tinted Windows
   const car = new THREE.Group();
-  const whitePaint = new THREE.MeshStandardMaterial({ color: 0xf8fafc, metalness: 0.35, roughness: 0.22 });
-  const glassMat = new THREE.MeshStandardMaterial({ color: 0x1e293b, metalness: 0.7, roughness: 0.15 });
+  const whitePaint = new THREE.MeshPhysicalMaterial({
+    color: 0xf8fafc,
+    metalness: 0.25,
+    roughness: 0.16,
+    clearcoat: 1.0,
+    clearcoatRoughness: 0.08,
+    sheen: 1.0,
+    sheenColor: new THREE.Color(0xdbeafe),
+  });
+  const glassMat = new THREE.MeshPhysicalMaterial({
+    color: 0x04070d,
+    metalness: 0.92,
+    roughness: 0.06,
+    clearcoat: 1.0,
+  });
   const wheelMat = new THREE.MeshStandardMaterial({ color: 0x111827, roughness: 0.8 });
-  const rimMat = new THREE.MeshStandardMaterial({ color: 0xd1d5db, metalness: 0.8, roughness: 0.2 });
+  const rimMat = new THREE.MeshStandardMaterial({ color: 0xe2e8f0, metalness: 0.88, roughness: 0.16 });
 
-  const chassis = new THREE.Mesh(new THREE.BoxGeometry(2.1, 0.68, 4.7), whitePaint);
-  chassis.position.set(0, 0.66, 0);
+  const chassis = new THREE.Mesh(new THREE.BoxGeometry(2.12, 0.64, 4.78), whitePaint);
+  chassis.position.set(0, 0.64, 0);
   chassis.castShadow = true;
 
-  const cabin = new THREE.Mesh(new THREE.BoxGeometry(1.85, 0.56, 2.2), glassMat);
-  cabin.position.set(0, 1.24, -0.18);
-  const roof = new THREE.Mesh(new THREE.BoxGeometry(1.78, 0.08, 1.9), whitePaint);
-  roof.position.set(0, 1.54, -0.18);
+  // Sleek 2005 V35 coupe greenhouse with dark tinted glass
+  const cabin = new THREE.Mesh(new THREE.BoxGeometry(1.82, 0.54, 2.35), glassMat);
+  cabin.position.set(0, 1.2, -0.22);
+  const roof = new THREE.Mesh(new THREE.BoxGeometry(1.74, 0.08, 1.85), whitePaint);
+  roof.position.set(0, 1.49, -0.25);
 
-  // Iconic Skyline Rear Wing / Spoiler
-  const wingTop = new THREE.Mesh(new THREE.BoxGeometry(2.05, 0.08, 0.36), whitePaint);
-  wingTop.position.set(0, 1.32, -2.18);
-  const wingL = new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.34, 0.26), whitePaint);
-  wingL.position.set(-0.82, 1.14, -2.18);
+  // Subtle 2005 V35 rear lip spoiler
+  const wingTop = new THREE.Mesh(new THREE.BoxGeometry(1.96, 0.09, 0.28), whitePaint);
+  wingTop.position.set(0, 1.02, -2.24);
+  const wingL = new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.12, 0.22), whitePaint);
+  wingL.position.set(-0.78, 0.96, -2.24);
   const wingR = wingL.clone();
-  wingR.position.x = 0.82;
+  wingR.position.x = 0.78;
 
   // Glowing Twin Headlights (+Z front)
   const headLightMat = new THREE.MeshBasicMaterial({ color: 0xfef08a });
