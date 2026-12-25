@@ -1,0 +1,369 @@
+:root {
+  --bg: #070b14;
+  --panel: rgba(15, 23, 42, 0.84);
+  --border: rgba(250, 204, 21, 0.45);
+  --gold: #facc15;
+  --red: #ef4444;
+  --green: #22c55e;
+  --text: #f8fafc;
+}
+
+* {
+  box-sizing: border-box;
+  margin: 0;
+  padding: 0;
+  user-select: none;
+}
+
+html, body {
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+  background: var(--bg);
+  color: var(--text);
+  font-family: system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+}
+
+#game-canvas {
+  position: fixed;
+  inset: 0;
+  width: 100vw;
+  height: 100vh;
+  display: block;
+}
+
+.hidden {
+  display: none !important;
+}
+
+/* Top 1080p HUD Bar — strict no-wrap & no overspill */
+#hud-top {
+  position: fixed;
+  top: 18px;
+  left: 24px;
+  right: 24px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  z-index: 20;
+  pointer-events: none;
+}
+
+.hud-group {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+}
+
+.hud-pill {
+  background: var(--panel);
+  border: 1.5px solid var(--border);
+  border-radius: 999px;
+  padding: 10px 18px;
+  font-size: clamp(14px, 1.35vw, 22px);
+  font-weight: 700;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  backdrop-filter: blur(8px);
+  box-shadow: 0 6px 20px rgba(0, 0, 0, 0.4);
+  pointer-events: auto;
+}
+
+.hud-pill.gold {
+  border-color: var(--gold);
+  color: var(--gold);
+}
+
+.hud-btn {
+  cursor: pointer;
+  color: var(--text);
+  transition: transform 0.12s ease;
+}
+
+.hud-btn:active {
+  transform: scale(0.95);
+}
+
+/* Blinking Clock Colons (Mandatory UI Rule) */
+.blink-colon {
+  display: inline-block;
+  animation: blink-colon 1s steps(1, end) infinite;
+}
+
+@keyframes blink-colon {
+  0%, 49% { opacity: 1; }
+  50%, 100% { opacity: 0; }
+}
+
+/* Bottom Objective Bar */
+#hud-bottom {
+  position: fixed;
+  bottom: 20px;
+  left: 50%;
+  transform: translateX(-50%);
+  max-width: 92vw;
+  z-index: 20;
+  pointer-events: none;
+}
+
+#objective-text {
+  background: rgba(15, 23, 42, 0.9);
+  border: 2px solid var(--gold);
+  border-radius: 16px;
+  padding: 12px 28px;
+  font-size: clamp(16px, 1.7vw, 28px);
+  font-weight: 800;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  text-align: center;
+  box-shadow: 0 8px 30px rgba(0, 0, 0, 0.55);
+}
+
+/* Story Toast */
+#story-toast {
+  position: fixed;
+  top: 86px;
+  left: 50%;
+  transform: translateX(-50%);
+  max-width: 86vw;
+  background: linear-gradient(135deg, rgba(185, 28, 28, 0.95), rgba(21, 128, 61, 0.95));
+  border: 2px solid var(--gold);
+  border-radius: 16px;
+  padding: 14px 28px;
+  font-size: clamp(16px, 1.6vw, 26px);
+  font-weight: 800;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  z-index: 30;
+  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.5);
+}
+
+/* Finale Merry Christmas Banner */
+#finale-banner {
+  position: fixed;
+  top: 84px;
+  left: 50%;
+  transform: translateX(-50%);
+  max-width: 92vw;
+  background: linear-gradient(90deg, #b91c1c, #15803d, #b91c1c);
+  border: 3px solid var(--gold);
+  border-radius: 22px;
+  padding: 14px 36px;
+  text-align: center;
+  z-index: 25;
+  box-shadow: 0 0 40px rgba(250, 204, 21, 0.55);
+}
+
+#finale-banner h1 {
+  font-size: clamp(22px, 2.5vw, 44px);
+  color: var(--gold);
+  white-space: nowrap;
+  text-shadow: 0 3px 10px rgba(0, 0, 0, 0.65);
+}
+
+#finale-banner p {
+  font-size: clamp(14px, 1.3vw, 22px);
+  color: #ffffff;
+  font-weight: 700;
+  white-space: nowrap;
+  margin-top: 4px;
+}
+
+/* Fullscreen Overlays (Boot & QR Pairing) */
+.overlay {
+  position: fixed;
+  inset: 0;
+  background: rgba(5, 8, 20, 0.82);
+  backdrop-filter: blur(10px);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  z-index: 50;
+  padding: 24px;
+}
+
+.card {
+  background: rgba(15, 23, 42, 0.96);
+  border: 2px solid var(--gold);
+  border-radius: 28px;
+  padding: 36px 44px;
+  text-align: center;
+  max-width: 680px;
+  width: 100%;
+  box-shadow: 0 24px 60px rgba(0, 0, 0, 0.7);
+}
+
+.card h1 {
+  font-size: clamp(26px, 2.8vw, 46px);
+  color: var(--gold);
+  white-space: nowrap;
+  margin-bottom: 8px;
+}
+
+.card .sub {
+  font-size: clamp(14px, 1.3vw, 20px);
+  color: #cbd5e1;
+  margin-bottom: 24px;
+  white-space: nowrap;
+}
+
+.primary-btn {
+  background: linear-gradient(135deg, #dc2626, #16a34a);
+  color: #ffffff;
+  border: 2px solid var(--gold);
+  border-radius: 16px;
+  padding: 18px 36px;
+  font-size: clamp(18px, 1.6vw, 26px);
+  font-weight: 800;
+  cursor: pointer;
+  white-space: nowrap;
+  box-shadow: 0 10px 28px rgba(0, 0, 0, 0.45);
+}
+
+.secondary-btn {
+  background: rgba(30, 41, 59, 0.9);
+  color: #e2e8f0;
+  border: 1.5px solid #64748b;
+  border-radius: 12px;
+  padding: 12px 22px;
+  font-size: 16px;
+  font-weight: 700;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.qr-wrap {
+  background: #ffffff;
+  padding: 14px;
+  border-radius: 20px;
+  display: inline-block;
+  margin: 12px auto 16px;
+  box-shadow: 0 12px 30px rgba(0, 0, 0, 0.5);
+}
+
+.room-row {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 16px;
+  margin-bottom: 14px;
+  font-size: 22px;
+  font-weight: 800;
+  white-space: nowrap;
+}
+
+.room-code {
+  background: #1e293b;
+  color: var(--gold);
+  padding: 6px 18px;
+  border-radius: 10px;
+  letter-spacing: 4px;
+  border: 1.5px solid var(--gold);
+}
+
+.hint-line {
+  font-size: 15px;
+  color: #94a3b8;
+  margin-bottom: 18px;
+  white-space: nowrap;
+}
+
+/* Solo Fallback Controls on TV Screen */
+#solo-select {
+  position: fixed;
+  inset: 0;
+  background: rgba(5, 8, 20, 0.85);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 20px;
+  z-index: 45;
+}
+
+.solo-title {
+  font-size: 32px;
+  font-weight: 800;
+  color: var(--gold);
+}
+
+.solo-grid {
+  display: flex;
+  gap: 16px;
+  flex-wrap: wrap;
+  justify-content: center;
+}
+
+.solo-char-btn {
+  background: #1e293b;
+  border: 2px solid var(--gold);
+  border-radius: 18px;
+  padding: 12px;
+  color: #fff;
+  font-size: 18px;
+  font-weight: 800;
+  cursor: pointer;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+}
+
+.solo-char-btn img {
+  width: 96px;
+  height: 96px;
+  border-radius: 50%;
+  object-fit: cover;
+}
+
+#solo-pad {
+  position: fixed;
+  right: 24px;
+  bottom: 84px;
+  display: grid;
+  grid-template-columns: repeat(3, 108px);
+  gap: 8px;
+  z-index: 35;
+}
+
+#solo-pad button {
+  background: rgba(15, 23, 42, 0.9);
+  color: #fff;
+  border: 1.5px solid var(--gold);
+  border-radius: 14px;
+  padding: 10px 6px;
+  font-weight: 700;
+  cursor: pointer;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+}
+
+#solo-pad button:disabled {
+  opacity: 0.25;
+  cursor: not-allowed;
+}
+
+#solo-pad .dir-dest {
+  font-size: 11px;
+  color: var(--gold);
+  max-width: 96px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+#solo-party {
+  position: fixed;
+  right: 24px;
+  bottom: 84px;
+  display: flex;
+  gap: 10px;
+  z-index: 35;
+}
