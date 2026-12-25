@@ -261,15 +261,75 @@ export class CastleWaimateWorld {
     garRoof.position.set(10.5, 3.32, 1.25);
     this.scene.add(garBack, garLeft, garRight, garRoof);
 
-    // Kaden's Car inside Garage
+    // Kaden's Silver Nissan Bluebird inside Garage
     const kCar = new THREE.Group();
-    const kBody = new THREE.Mesh(new THREE.BoxGeometry(1.85, 0.58, 3.7), new THREE.MeshStandardMaterial({ color: 0x1d4ed8, metalness: 0.5, roughness: 0.25 }));
-    kBody.position.set(0, 0.55, 0);
-    const kTop = new THREE.Mesh(new THREE.BoxGeometry(1.5, 0.48, 1.7), new THREE.MeshStandardMaterial({ color: 0x0f172a }));
-    kTop.position.set(0, 1.02, -0.2);
-    kCar.add(kBody, kTop);
-    kCar.position.set(11.6, 0, 0.8);
+    const silverPaint = new THREE.MeshStandardMaterial({ color: 0xcbd5e1, metalness: 0.65, roughness: 0.22 });
+    const kGlass = new THREE.MeshStandardMaterial({ color: 0x0f172a, metalness: 0.6, roughness: 0.2 });
+    const kBody = new THREE.Mesh(new THREE.BoxGeometry(1.82, 0.56, 4.15), silverPaint);
+    kBody.position.set(0, 0.54, 0);
+    kBody.castShadow = true;
+    const kTop = new THREE.Mesh(new THREE.BoxGeometry(1.56, 0.48, 2.05), kGlass);
+    kTop.position.set(0, 1.02, -0.1);
+    const kRoof = new THREE.Mesh(new THREE.BoxGeometry(1.5, 0.06, 1.75), silverPaint);
+    kRoof.position.set(0, 1.27, -0.1);
+    const kWheelMat = new THREE.MeshStandardMaterial({ color: 0x111827, roughness: 0.8 });
+    const kRimMat = new THREE.MeshStandardMaterial({ color: 0xe2e8f0, metalness: 0.8, roughness: 0.2 });
+    [[-0.94, 0.34, 1.25], [0.94, 0.34, 1.25], [-0.94, 0.34, -1.25], [0.94, 0.34, -1.25]].forEach(([wx, wy, wz]) => {
+      const w = new THREE.Mesh(new THREE.CylinderGeometry(0.34, 0.34, 0.22, 14), kWheelMat);
+      w.rotation.z = Math.PI / 2;
+      w.position.set(wx, wy, wz);
+      const r = new THREE.Mesh(new THREE.CylinderGeometry(0.2, 0.2, 0.24, 10), kRimMat);
+      r.rotation.z = Math.PI / 2;
+      r.position.set(wx, wy, wz);
+      kCar.add(w, r);
+    });
+    kCar.add(kBody, kTop, kRoof);
+    kCar.position.set(11.4, 0, 0.9);
     this.scene.add(kCar);
+
+    // Tony's Blue Ford Falcon with Low-Profile Tyres & "Tone's Bistro" Signage (parked on driveway)
+    const tCar = new THREE.Group();
+    const falconBlue = new THREE.MeshStandardMaterial({ color: 0x1d4ed8, metalness: 0.55, roughness: 0.22 });
+    const tBody = new THREE.Mesh(new THREE.BoxGeometry(2.02, 0.62, 4.75), falconBlue);
+    tBody.position.set(0, 0.58, 0);
+    tBody.castShadow = true;
+    const tCabin = new THREE.Mesh(new THREE.BoxGeometry(1.76, 0.52, 2.25), kGlass);
+    tCabin.position.set(0, 1.12, -0.15);
+    const tRoof = new THREE.Mesh(new THREE.BoxGeometry(1.7, 0.07, 1.9), falconBlue);
+    tRoof.position.set(0, 1.4, -0.15);
+    const tSpoiler = new THREE.Mesh(new THREE.BoxGeometry(1.9, 0.08, 0.26), falconBlue);
+    tSpoiler.position.set(0, 0.96, -2.22);
+
+    // Low-profile tyres (thin tyre sidewall + large alloy rims)
+    const lpAlloy = new THREE.MeshStandardMaterial({ color: 0xf1f5f9, metalness: 0.9, roughness: 0.15 });
+    [[-1.04, 0.36, 1.45], [1.04, 0.36, 1.45], [-1.04, 0.36, -1.45], [1.04, 0.36, -1.45]].forEach(([wx, wy, wz]) => {
+      const tyre = new THREE.Mesh(new THREE.CylinderGeometry(0.36, 0.36, 0.26, 18), kWheelMat);
+      tyre.rotation.z = Math.PI / 2;
+      tyre.position.set(wx, wy, wz);
+      const bigRim = new THREE.Mesh(new THREE.CylinderGeometry(0.3, 0.3, 0.28, 16), lpAlloy);
+      bigRim.rotation.z = Math.PI / 2;
+      bigRim.position.set(wx, wy, wz);
+      tCar.add(tyre, bigRim);
+    });
+
+    // "Tone's Bistro" door & bonnet signage decals
+    const bistroTex = new THREE.TextureLoader().load('assets/photos/tones-bistro.jpg');
+    bistroTex.colorSpace = THREE.SRGBColorSpace;
+    const bistroMat = new THREE.MeshBasicMaterial({ map: bistroTex });
+    const signL = new THREE.Mesh(new THREE.PlaneGeometry(1.55, 0.56), bistroMat);
+    signL.position.set(-1.025, 0.62, -0.05);
+    signL.rotation.y = -Math.PI / 2;
+    const signR = new THREE.Mesh(new THREE.PlaneGeometry(1.55, 0.56), bistroMat);
+    signR.position.set(1.025, 0.62, -0.05);
+    signR.rotation.y = Math.PI / 2;
+    const signBonnet = new THREE.Mesh(new THREE.PlaneGeometry(1.15, 1.15), bistroMat);
+    signBonnet.position.set(0, 0.905, 1.5);
+    signBonnet.rotation.x = -Math.PI / 2;
+
+    tCar.add(tBody, tCabin, tRoof, tSpoiler, signL, signR, signBonnet);
+    tCar.position.set(6.5, 0, 9.2);
+    tCar.rotation.y = 0.08;
+    this.scene.add(tCar);
 
     // === SW SIDE SHED ===
     const shed = new THREE.Mesh(new THREE.BoxGeometry(3.2, 2.3, 4.2), new THREE.MeshStandardMaterial({ color: 0x78716c }));

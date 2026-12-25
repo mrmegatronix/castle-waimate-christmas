@@ -12,7 +12,7 @@ export const CHARACTERS = [
     pants: 0x1e293b,
     accent: 0x38bdf8,
     height: 1.0,
-    foundQuote: 'Kaden: "Just finished tuning the ride — let\'s go find everyone!"',
+    foundQuote: 'Kaden: "Just finished tuning the Silver Nissan Bluebird — let\'s go find everyone!"',
   },
   {
     id: 'addison',
