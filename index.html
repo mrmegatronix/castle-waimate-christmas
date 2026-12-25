@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
-  <title>Adventures at Castle Waimate — 3 Hughes St</title>
+  <title>Adventures at Castle Waimate</title>
   <link rel="stylesheet" href="css/tv.css" />
   <script type="importmap">
     {
@@ -22,14 +22,17 @@
   <header id="hud-top">
     <div class="hud-group">
       <div class="hud-pill gold">🎄 Adventures at Castle Waimate</div>
-      <div class="hud-pill" id="location-badge">📍 Hughes St Gate</div>
+      <div class="hud-pill" id="location-badge">📍 Castle Waimate</div>
     </div>
     <div class="hud-group">
       <div class="hud-pill" id="stat-family">👨‍👩‍👧‍👦 Family 0/4</div>
       <div class="hud-pill" id="stat-rings">🧨 Crackers 0/10</div>
+      <div class="hud-pill gold" id="stat-score">⭐ 0</div>
+      <div class="hud-pill gold hidden" id="stat-timer">⏱️ 05<span class="blink-colon">:</span>00</div>
       <div class="hud-pill" id="weather-badge">🌤️ Waimate</div>
       <div class="hud-pill gold"><span id="clock-hh">18</span><span class="blink-colon">:</span><span id="clock-mm">00</span></div>
-      <button class="hud-pill hud-btn" id="btn-mute">🔊 Audio</button>
+      <button class="hud-pill hud-btn" id="btn-scores">🏆</button>
+      <button class="hud-pill hud-btn" id="btn-mute">🔊</button>
     </div>
   </header>
 
@@ -51,7 +54,7 @@
   <section id="boot-overlay" class="overlay">
     <div class="card">
       <h1>🎄 Adventures at Castle Waimate</h1>
-      <p class="sub">3 Hughes Street, Waimate · Cast this screen to your TV</p>
+      <p class="sub">Castle Waimate, NZ · Cast this screen to your TV</p>
       <button id="btn-start-tv" class="primary-btn">▶ Tap to Start TV &amp; Enable Audio</button>
     </div>
   </section>
@@ -74,13 +77,22 @@
     </div>
   </section>
 
+  <!-- High Scoreboard Overlay -->
+  <section id="scores-overlay" class="overlay hidden">
+    <div class="card">
+      <h1>🏆 Castle Waimate High Scores</h1>
+      <div id="scores-list" class="scores-list"></div>
+      <button id="btn-close-scores" class="primary-btn" style="margin-top:18px;">Close</button>
+    </div>
+  </section>
+
   <!-- Solo Fallback Character Picker & Controls -->
   <div id="solo-select" class="hidden"></div>
 
   <div id="solo-pad" class="hidden">
     <div></div>
     <button data-dir="forward"><span>⬆️</span><span class="dir-dest">Forward</span></button>
-    <div></div>
+    <button id="solo-sic-stormy" class="hidden" style="background:#b91c1c;"><span>🐶</span><span class="dir-dest">Sic Stormy!</span></button>
     <button data-dir="left"><span>⬅️</span><span class="dir-dest">Left</span></button>
     <button id="solo-interact"><span>✨</span><span class="dir-dest">Action</span></button>
     <button data-dir="right"><span>➡️</span><span class="dir-dest">Right</span></button>
@@ -94,6 +106,7 @@
     <button class="secondary-btn" data-party="zoomies">🐾 Zoomies!</button>
     <button class="secondary-btn" data-party="spin">🌀 Spin!</button>
     <button class="secondary-btn" data-party="firework">🎆 Firework!</button>
+    <button class="secondary-btn" data-party="nextLevel" style="border-color:#facc15;color:#facc15;">▶ Next Level!</button>
   </div>
 
   <script type="module" src="js/engine.js"></script>

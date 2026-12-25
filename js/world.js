@@ -618,40 +618,39 @@ export class CastleWaimateWorld {
   // 3D Spinning Christmas Crackers!
   spawnCrackers(nodeIds, nodes) {
     this.clearCrackers();
+    nodeIds.forEach((nodeId, idx) => this.spawnSingleCracker(nodeId, nodes, idx));
+  }
+
+  spawnSingleCracker(nodeId, nodes, idx = Math.floor(Math.random() * 2)) {
+    const n = nodes[nodeId];
+    if (!n || this.crackerMeshes.has(nodeId)) return;
     const redMat = new THREE.MeshStandardMaterial({ color: 0xdc2626, emissive: 0x7f1d1d, emissiveIntensity: 0.4, metalness: 0.5, roughness: 0.25 });
     const goldMat = new THREE.MeshStandardMaterial({ color: 0xfacc15, emissive: 0xb45309, emissiveIntensity: 0.5, metalness: 0.85, roughness: 0.15 });
     const greenMat = new THREE.MeshStandardMaterial({ color: 0x16a34a, emissive: 0x14532d, emissiveIntensity: 0.35, metalness: 0.5, roughness: 0.25 });
 
-    nodeIds.forEach((nodeId, idx) => {
-      const n = nodes[nodeId];
-      if (!n) return;
-      const cracker = new THREE.Group();
-      const bodyMat = idx % 2 === 0 ? redMat : greenMat;
+    const cracker = new THREE.Group();
+    const bodyMat = idx % 2 === 0 ? redMat : greenMat;
 
-      // Center barrel
-      const barrel = new THREE.Mesh(new THREE.CylinderGeometry(0.24, 0.24, 0.86, 14), bodyMat);
-      barrel.rotation.z = Math.PI / 2;
-      // Gold decorative stripe
-      const band = new THREE.Mesh(new THREE.CylinderGeometry(0.255, 0.255, 0.22, 14), goldMat);
-      band.rotation.z = Math.PI / 2;
+    const barrel = new THREE.Mesh(new THREE.CylinderGeometry(0.24, 0.24, 0.86, 14), bodyMat);
+    barrel.rotation.z = Math.PI / 2;
+    const band = new THREE.Mesh(new THREE.CylinderGeometry(0.255, 0.255, 0.22, 14), goldMat);
+    band.rotation.z = Math.PI / 2;
 
-      // Left & Right pinched gold ties + flared cracker ends
-      [-1, 1].forEach((side) => {
-        const tie = new THREE.Mesh(new THREE.TorusGeometry(0.14, 0.04, 8, 12), goldMat);
-        tie.rotation.y = Math.PI / 2;
-        tie.position.x = side * 0.48;
-        const flare = new THREE.Mesh(new THREE.ConeGeometry(0.28, 0.42, 12), bodyMat);
-        flare.rotation.z = side * (Math.PI / 2);
-        flare.position.x = side * 0.68;
-        cracker.add(tie, flare);
-      });
-
-      cracker.add(barrel, band);
-      cracker.rotation.z = 0.28;
-      cracker.position.set(n.pos[0], 1.55, n.pos[2]);
-      this.scene.add(cracker);
-      this.crackerMeshes.set(nodeId, cracker);
+    [-1, 1].forEach((side) => {
+      const tie = new THREE.Mesh(new THREE.TorusGeometry(0.14, 0.04, 8, 12), goldMat);
+      tie.rotation.y = Math.PI / 2;
+      tie.position.x = side * 0.48;
+      const flare = new THREE.Mesh(new THREE.ConeGeometry(0.28, 0.42, 12), bodyMat);
+      flare.rotation.z = side * (Math.PI / 2);
+      flare.position.x = side * 0.68;
+      cracker.add(tie, flare);
     });
+
+    cracker.add(barrel, band);
+    cracker.rotation.z = 0.28;
+    cracker.position.set(n.pos[0], 1.55, n.pos[2]);
+    this.scene.add(cracker);
+    this.crackerMeshes.set(nodeId, cracker);
   }
 
   collectCracker(nodeId) {

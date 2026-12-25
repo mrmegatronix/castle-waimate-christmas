@@ -588,3 +588,108 @@ export function createSkylineSleigh() {
   rig.userData = { car, reindeerList };
   return rig;
 }
+
+export function createElf(idx = 0) {
+  const g = new THREE.Group();
+  const greenMat = new THREE.MeshStandardMaterial({ color: 0x16a34a, roughness: 0.6 });
+  const redMat = new THREE.MeshStandardMaterial({ color: 0xdc2626, roughness: 0.6 });
+  const skinMat = new THREE.MeshStandardMaterial({ color: 0xfde68a, roughness: 0.6 });
+
+  const torso = new THREE.Mesh(new THREE.CylinderGeometry(0.2, 0.24, 0.56, 10), greenMat);
+  torso.position.set(0, 0.68, 0);
+  const legL = new THREE.Mesh(new THREE.CapsuleGeometry(0.075, 0.26, 4, 8), redMat);
+  legL.position.set(-0.1, 0.25, 0);
+  const legR = legL.clone();
+  legR.position.x = 0.1;
+
+  const head = new THREE.Mesh(new THREE.SphereGeometry(0.22, 12, 12), skinMat);
+  head.position.set(0, 1.14, 0);
+  // Pointy ears
+  [-0.24, 0.24].forEach((ex) => {
+    const ear = new THREE.Mesh(new THREE.ConeGeometry(0.06, 0.18, 6), skinMat);
+    ear.position.set(ex, 1.15, 0);
+    ear.rotation.z = ex < 0 ? 1.2 : -1.2;
+    g.add(ear);
+  });
+  // Mischievous glowing eyes
+  [-0.075, 0.075].forEach((ex) => {
+    const eye = new THREE.Mesh(new THREE.SphereGeometry(0.032, 6, 6), new THREE.MeshBasicMaterial({ color: 0xff2e2e }));
+    eye.position.set(ex, 1.18, 0.2);
+    g.add(eye);
+  });
+  // Pointy green elf hat
+  const hat = new THREE.Mesh(new THREE.ConeGeometry(0.24, 0.56, 10), greenMat);
+  hat.position.set(0, 1.54, -0.02);
+  hat.rotation.z = 0.22;
+  const bell = new THREE.Mesh(new THREE.SphereGeometry(0.06, 8, 8), new THREE.MeshBasicMaterial({ color: 0xfacc15 }));
+  bell.position.set(-0.08, 1.82, -0.02);
+
+  g.add(torso, legL, legR, head, hat, bell);
+
+  const tag = makeSpeechBubble('😈 Naughty Elf');
+  tag.scale.set(1.65, 0.55, 1);
+  tag.position.set(0, 2.3, 0);
+  g.add(tag);
+
+  g.userData = { id: `elf-${idx}`, alive: true, nodeId: 'bbq', targetNodeId: 'bbq', moveTimer: 2 + idx * 0.9 };
+  return g;
+}
+
+export function createBossGoblin() {
+  const g = new THREE.Group();
+  const goblinMat = new THREE.MeshStandardMaterial({ color: 0x3f6212, roughness: 0.7 });
+  const armorMat = new THREE.MeshStandardMaterial({ color: 0x7f1d1d, metalness: 0.4, roughness: 0.45 });
+  const hornMat = new THREE.MeshStandardMaterial({ color: 0xfef3c7, roughness: 0.5 });
+
+  const body = new THREE.Mesh(new THREE.CylinderGeometry(0.95, 1.15, 2.1, 14), armorMat);
+  body.position.set(0, 1.7, 0);
+  body.castShadow = true;
+
+  const legL = new THREE.Mesh(new THREE.CapsuleGeometry(0.32, 0.8, 6, 10), goblinMat);
+  legL.position.set(-0.5, 0.65, 0);
+  const legR = legL.clone();
+  legR.position.x = 0.5;
+
+  const armL = new THREE.Mesh(new THREE.CapsuleGeometry(0.28, 1.15, 6, 10), goblinMat);
+  armL.position.set(-1.3, 1.9, 0.2);
+  armL.rotation.z = 0.35;
+  const armR = armL.clone();
+  armR.position.x = 1.3;
+  armR.rotation.z = -0.35;
+
+  const head = new THREE.Mesh(new THREE.SphereGeometry(0.82, 16, 16), goblinMat);
+  head.position.set(0, 3.25, 0.15);
+
+  // Big pointy goblin ears & horns
+  [-0.95, 0.95].forEach((ex) => {
+    const ear = new THREE.Mesh(new THREE.ConeGeometry(0.22, 0.75, 6), goblinMat);
+    ear.position.set(ex, 3.25, 0.1);
+    ear.rotation.z = ex < 0 ? 1.3 : -1.3;
+    const horn = new THREE.Mesh(new THREE.ConeGeometry(0.14, 0.65, 8), hornMat);
+    horn.position.set(ex * 0.42, 4.05, 0.25);
+    horn.rotation.z = ex < 0 ? 0.35 : -0.35;
+    g.add(ear, horn);
+  });
+
+  // Glowing angry yellow/red eyes
+  [-0.28, 0.28].forEach((ex) => {
+    const eye = new THREE.Mesh(new THREE.SphereGeometry(0.13, 10, 10), new THREE.MeshBasicMaterial({ color: 0xff1e1e }));
+    eye.position.set(ex, 3.4, 0.86);
+    g.add(eye);
+  });
+
+  const crown = new THREE.Mesh(
+    new THREE.TorusGeometry(0.55, 0.08, 8, 16),
+    new THREE.MeshStandardMaterial({ color: 0xfacc15, metalness: 0.9, roughness: 0.15 })
+  );
+  crown.rotation.x = Math.PI / 2;
+  crown.position.set(0, 3.95, 0.15);
+
+  const tag = makeSpeechBubble('👹 CRACKER GOBLIN BOSS');
+  tag.scale.set(3.4, 1.05, 1);
+  tag.position.set(0, 5.1, 0);
+
+  g.add(body, legL, legR, armL, armR, head, crown, tag);
+  g.userData = { alive: true, nodeId: 'firepit', moveTimer: 2.0, armL, armR };
+  return g;
+}

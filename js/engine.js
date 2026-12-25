@@ -1,19 +1,22 @@
 import * as THREE from 'three';
 import { CastleWaimateWorld } from './world.js';
-import { createPerson, animatePerson, createStormy, createSkylineSleigh } from './characters.js';
-import { CHARACTERS, LEVELS } from './levels/level1.js';
+import { createPerson, animatePerson, createStormy, createSkylineSleigh, createElf, createBossGoblin } from './characters.js';
+import { CHARACTERS, LEVELS, pickRandomCrackerNodes } from './levels/level1.js';
 import { fetchWaimateWeather, getWaimateTime, computeSkyTheme } from './weather.js';
 import { sound } from './audio.js';
 import { HostNetwork, generateRoomCode } from './net.js';
 
 const STORMY_QUOTES = ['WOOF! WOOF!', 'ARF! MERRY XMAS!', 'BARK! *WAG*', 'ZOOMIES!!', 'TREATS PLS!'];
+const HS_KEY = 'castle_waimate_highscores_v1';
 
 class CastleWaimateEngine {
   constructor() {
     this.world = new CastleWaimateWorld(document.getElementById('game-canvas'));
     this.roomCode = new URLSearchParams(location.search).get('room') || generateRoomCode();
+    this.levelIndex = 0;
     this.level = LEVELS[0];
-    this.phase = 'BOOT'; // BOOT | PAIRING | SELECT_CHAR | SELECT_LEVEL | PLAY_FAMILY | PLAY_RINGS | PLAY_FIREPIT | FINALE_ARRIVAL | FINALE_PARTY
+    // Phases: BOOT | PAIRING | SELECT_CHAR | SELECT_LEVEL | PLAY_FAMILY | PLAY_RINGS | PLAY_FIREPIT | PLAY_RANDOM | BOSS_SHOWDOWN | FINALE_ARRIVAL | FINALE_PARTY | TIME_UP
+    this.phase = 'BOOT';
 
     this.selectedCharId = null;
     this.currentNodeId = 'front_gate';
@@ -24,8 +27,17 @@ class CastleWaimateEngine {
     this.people = new Map();
     this.foundIds = new Set();
     this.ringsCollected = 0;
-    this.totalRings = this.level.crackerNodes.length;
+    this.totalRings = 10;
     this.cinematicZoom = 0;
+
+    // Score & 5-minute countdown timer for Levels 2-10
+    this.score = 0;
+    this.timeLeft = 300;
+    this.elves = [];
+    this.bossGoblin = null;
+    this.stormyHuntTarget = null;
+    this.megaStormyActive = false;
+    this.bossDefeatTimer = 0;
 
     // Finale actors
     this.skylineRig = null;
@@ -64,6 +76,10 @@ class CastleWaimateEngine {
       netStatus: document.getElementById('net-status'),
       soloBtn: document.getElementById('btn-solo-mode'),
       muteBtn: document.getElementById('btn-mute'),
+      scoresBtn: document.getElementById('btn-scores'),
+      scoresOverlay: document.getElementById('scores-overlay'),
+      scoresList: document.getElementById('scores-list'),
+      scoresClose: document.getElementById('btn-close-scores'),
       clockHH: document.getElementById('clock-hh'),
       clockMM: document.getElementById('clock-mm'),
       weatherBadge: document.getElementById('weather-badge'),
@@ -71,11 +87,14 @@ class CastleWaimateEngine {
       objectiveText: document.getElementById('objective-text'),
       statFamily: document.getElementById('stat-family'),
       statRings: document.getElementById('stat-rings'),
+      statScore: document.getElementById('stat-score'),
+      statTimer: document.getElementById('stat-timer'),
       toast: document.getElementById('story-toast'),
       finaleBanner: document.getElementById('finale-banner'),
       soloPad: document.getElementById('solo-pad'),
       soloSelect: document.getElementById('solo-select'),
       soloParty: document.getElementById('solo-party'),
+      soloSicBtn: document.getElementById('solo-sic-stormy'),
     };
 
     this.el.roomCodeText.textContent = this.roomCode;
@@ -105,16 +124,62 @@ class CastleWaimateEngine {
       this.el.muteBtn.textContent = sound.muted ? '🔇 Muted' : '🔊 Audio';
     });
 
-    // Solo on-screen buttons
+    this.el.scoresBtn.addEventListener('click', () => this.toggleScoreboard(true));
+    this.el.scoresClose.addEventListener('click', () => this.toggleScoreboard(false));
+
     document.querySelectorAll('[data-dir]').forEach((btn) => {
       btn.addEventListener('click', () => this.handleCommand('solo', { action: 'move', dir: btn.dataset.dir }));
     });
     document.getElementById('solo-interact')?.addEventListener('click', () => {
       this.handleCommand('solo', { action: 'interact' });
     });
+    this.el.soloSicBtn?.addEventListener('click', () => {
+      this.handleCommand('solo', { action: 'sicStormy' });
+    });
     document.querySelectorAll('[data-party]').forEach((btn) => {
       btn.addEventListener('click', () => this.handleCommand('solo', { action: btn.dataset.party }));
     });
+  }
+
+  _loadHighScores() {
+    try {
+      return JSON.parse(localStorage.getItem(HS_KEY) || '[]');
+    } catch {
+      return [];
+    }
+  }
+
+  _saveHighScore(reason = '') {
+    if (!this.selectedCharId || this.score <= 0) return;
+    const ch = CHARACTERS.find((c) => c.id === this.selectedCharId);
+    const list = this._loadHighScores();
+    list.push({
+      name: ch ? ch.name : 'Player',
+      photo: ch ? ch.photo : '',
+      score: Math.round(this.score),
+      level: this.level.levelNumber || 1,
+      note: reason,
+      date: new Date().toLocaleDateString('en-NZ'),
+    });
+    list.sort((a, b) => b.score - a.score);
+    localStorage.setItem(HS_KEY, JSON.stringify(list.slice(0, 8)));
+  }
+
+  toggleScoreboard(show) {
+    if (show) {
+      const list = this._loadHighScores();
+      this.el.scoresList.innerHTML = list.length
+        ? list.map((s, i) => `
+            <div class="score-row">
+              <span class="s-rank">#${i + 1}</span>
+              ${s.photo ? `<img src="${s.photo}" class="s-img" />` : ''}
+              <span class="s-name">${s.name}</span>
+              <span class="s-lvl">Lvl ${s.level}</span>
+              <span class="s-pts">${s.score} pts</span>
+            </div>`).join('')
+        : '<p class="hint-line">No high scores yet — play to set the record!</p>';
+    }
+    this.el.scoresOverlay.classList.toggle('hidden', !show);
   }
 
   _renderQR() {
@@ -188,8 +253,21 @@ class CastleWaimateEngine {
     box.querySelectorAll('[data-char]').forEach((btn) => {
       btn.addEventListener('click', () => {
         this.handleCommand('solo', { action: 'selectChar', charId: btn.dataset.char });
-        this.handleCommand('solo', { action: 'selectLevel', levelId: 'level1' });
+        this._renderSoloLevelPicker();
+      });
+    });
+  }
+
+  _renderSoloLevelPicker() {
+    const box = this.el.soloSelect;
+    box.innerHTML = `<div class="solo-title">Choose Level (1–10)</div><div class="solo-grid">${LEVELS.map(
+      (l) => `<button class="solo-char-btn" data-lvl="${l.id}"><span>${l.levelNumber ? `Lvl ${l.levelNumber}` : 'Lvl 1'}</span><span style="font-size:12px;color:#cbd5e1">${l.levelNumber === 10 ? '👹 BOSS' : l.levelNumber ? '😈 Elves' : '🎄 Story'}</span></button>`
+    ).join('')}</div>`;
+    box.classList.remove('hidden');
+    box.querySelectorAll('[data-lvl]').forEach((btn) => {
+      btn.addEventListener('click', () => {
         box.classList.add('hidden');
+        this.handleCommand('solo', { action: 'selectLevel', levelId: btn.dataset.lvl });
       });
     });
   }
@@ -202,6 +280,7 @@ class CastleWaimateEngine {
       const ch = CHARACTERS.find((c) => c.id === cmd.charId);
       if (!ch) return;
       this.selectedCharId = ch.id;
+      this.score = 0;
       this.phase = 'SELECT_LEVEL';
       this.showToast(`${ch.name} selected! Choose a level on the controller.`, 3000);
       this._broadcast();
@@ -209,13 +288,20 @@ class CastleWaimateEngine {
     }
 
     if (cmd.action === 'selectLevel') {
-      if (cmd.levelId === 'level1' && this.selectedCharId) {
-        this.startLevel1();
+      const idx = LEVELS.findIndex((l) => l.id === cmd.levelId);
+      if (idx >= 0 && this.selectedCharId) {
+        this.startLevel(idx);
       }
       return;
     }
 
-    if (cmd.action === 'move' && ['PLAY_FAMILY', 'PLAY_RINGS', 'PLAY_FIREPIT'].includes(this.phase)) {
+    if (cmd.action === 'nextLevel') {
+      const nextIdx = (this.levelIndex + 1) % LEVELS.length;
+      this.startLevel(nextIdx);
+      return;
+    }
+
+    if (cmd.action === 'move' && ['PLAY_FAMILY', 'PLAY_RINGS', 'PLAY_FIREPIT', 'PLAY_RANDOM', 'BOSS_SHOWDOWN'].includes(this.phase)) {
       const node = this.level.nodes[this.currentNodeId];
       const nextId = node?.links?.[cmd.dir];
       if (nextId && this.level.nodes[nextId]) {
@@ -229,7 +315,11 @@ class CastleWaimateEngine {
       return;
     }
 
-    // Finale Stormy & Party controls!
+    if (cmd.action === 'sicStormy' && ['PLAY_RANDOM', 'BOSS_SHOWDOWN'].includes(this.phase)) {
+      this.commandStormyAttack();
+      return;
+    }
+
     if (this.phase === 'FINALE_PARTY') {
       if (cmd.action === 'bark') this.triggerStormyAntic('bark');
       if (cmd.action === 'zoomies') this.triggerStormyAntic('zoomies');
@@ -242,14 +332,31 @@ class CastleWaimateEngine {
     }
   }
 
-  startLevel1() {
-    // Clear existing characters if restarting
+  _clearDynamicActors() {
     for (const p of this.people.values()) this.world.scene.remove(p);
     this.people.clear();
+    this.elves.forEach((e) => this.world.scene.remove(e));
+    this.elves = [];
+    if (this.bossGoblin) { this.world.scene.remove(this.bossGoblin); this.bossGoblin = null; }
+    if (this.skylineRig) { this.world.scene.remove(this.skylineRig); this.skylineRig = null; }
+    if (this.nikko) { this.world.scene.remove(this.nikko); this.nikko = null; }
+    if (this.stormy) { this.world.scene.remove(this.stormy); this.stormy = null; }
+    this.world.clearCrackers();
+    this.el.finaleBanner.classList.add('hidden');
+    this.el.soloParty.classList.add('hidden');
+    this.el.scoresOverlay.classList.add('hidden');
+    this.megaStormyActive = false;
+    this.stormyHuntTarget = null;
+  }
+
+  startLevel(idx) {
+    this._clearDynamicActors();
+    this.levelIndex = idx;
+    this.level = LEVELS[idx];
     this.foundIds.clear();
     this.ringsCollected = 0;
 
-    // Spawn all 5 family members at their real 3 Hughes Street start locations
+    // Spawn family members
     CHARACTERS.forEach((def) => {
       const person = createPerson(def);
       const n = this.level.nodes[def.startNode];
@@ -266,14 +373,71 @@ class CastleWaimateEngine {
     this.playerTarget.copy(this.playerPos);
     this.foundIds.add(this.selectedCharId);
 
-    this.phase = 'PLAY_FAMILY';
-    this.world.setFinaleFogClear(false);
-    this.world.resetFogOfWar(this.currentNodeId, this.level.nodes);
-    this._syncFogVisibility();
+    // Start cheerful Christmas Jingle music during gameplay!
+    sound.startJingle();
+
+    if (idx === 0) {
+      // Level 1: Original Castle Waimate Christmas Story
+      this.totalRings = this.level.crackerNodes.length;
+      this.phase = 'PLAY_FAMILY';
+      this.el.statTimer.classList.add('hidden');
+      this.el.soloSicBtn?.classList.add('hidden');
+      this.world.setFinaleFogClear(false);
+      this.world.resetFogOfWar(this.currentNodeId, this.level.nodes);
+      this._syncFogVisibility();
+      this.showToast(`Level 1: Explore the mist around Castle Waimate & find the family!`, 4800);
+    } else {
+      // Levels 2–10: Random Generator + 5:00 Timer + Naughty Elves + Stormy Ally + Level 10 Boss Goblin!
+      this.timeLeft = this.level.timeLimitSec || 300;
+      this.totalRings = 10;
+      this.phase = this.level.mode === 'BOSS' ? 'BOSS_SHOWDOWN' : 'PLAY_RANDOM';
+      this.el.statTimer.classList.remove('hidden');
+      if (this.soloMode) this.el.soloSicBtn?.classList.remove('hidden');
+
+      // Everyone is already together, Fog of War starts fresh
+      CHARACTERS.forEach((c) => this.foundIds.add(c.id));
+      this.world.setFinaleFogClear(false);
+      this.world.resetFogOfWar(this.currentNodeId, this.level.nodes);
+      this._syncFogVisibility();
+
+      // Spawn 10 randomly placed Christmas Crackers
+      const randomNodes = pickRandomCrackerNodes(10);
+      this.world.spawnCrackers(randomNodes, this.level.nodes);
+
+      // Spawn Stormy beside the player to chase/eat Naughty Elves!
+      this.stormy = createStormy();
+      this.stormy.position.set(startPos[0] + 1.4, 0, startPos[2] + 1.0);
+      this.world.scene.add(this.stormy);
+
+      // Spawn Naughty Elves
+      const nodeIds = Object.keys(this.level.nodes);
+      for (let i = 0; i < (this.level.elfCount || 2); i++) {
+        const elf = createElf(i);
+        const rNode = nodeIds[(i * 3 + 4) % nodeIds.length];
+        const pos = this.level.nodes[rNode].pos;
+        elf.position.set(pos[0], 0, pos[2]);
+        elf.userData.nodeId = rNode;
+        elf.userData.targetNodeId = rNode;
+        this.world.scene.add(elf);
+        this.elves.push(elf);
+      }
+
+      if (this.phase === 'BOSS_SHOWDOWN') {
+        this.bossGoblin = createBossGoblin();
+        const fp = this.level.nodes.firepit.pos;
+        this.bossGoblin.position.set(fp[0], 0, fp[2]);
+        this.bossGoblin.userData.nodeId = 'firepit';
+        this.world.scene.add(this.bossGoblin);
+        this.world.setFinaleFogClear(true);
+        this.showToast('👹 LEVEL 10 BOSS GOBLIN! Collect 10 crackers & unleash MEGA STORMY!', 5500);
+      } else {
+        this.showToast(`Level ${this.level.levelNumber}: Grab 10 crackers in 5:00! Tap Sic Stormy to eat Naughty Elves!`, 5200);
+      }
+    }
+
     this.world.highlightCurrentNode(this.currentNodeId);
     this._updateHUD();
     this._updateSoloControls();
-    this.showToast(`Adventure started as ${playerDef.name}! Explore the mist to find the family!`, 4800);
     this._broadcast();
   }
 
@@ -301,6 +465,55 @@ class CastleWaimateEngine {
     this._broadcast();
   }
 
+  commandStormyAttack() {
+    if (!this.stormy) return;
+
+    // Level 10 Boss Showdown: When ready (or crackers collected), MEGA STORMY grows huge & eats the Boss Goblin!
+    if (this.phase === 'BOSS_SHOWDOWN' && this.bossGoblin && this.bossGoblin.userData.alive) {
+      if (this.ringsCollected >= this.totalRings) {
+        this.triggerMegaStormyBossEat();
+        return;
+      }
+      // If crackers not all collected yet, Stormy still chases elves first!
+    }
+
+    // Find closest living Naughty Elf
+    let best = null;
+    let bestDist = Infinity;
+    for (const elf of this.elves) {
+      if (!elf.userData.alive) continue;
+      const d = this.stormy.position.distanceTo(elf.position);
+      if (d < bestDist) {
+        bestDist = d;
+        best = elf;
+      }
+    }
+    if (best) {
+      this.stormyHuntTarget = best;
+      this.stormy.userData.bubble.userData.setText('GRRR! GET ELF!');
+      this.stormy.userData.bubble.visible = true;
+      this.stormy.userData.bubbleTimer = 2.0;
+      sound.playBark(2);
+      this.showToast('🐶 Stormy is chasing a Naughty Elf!', 2200);
+    } else if (this.phase === 'BOSS_SHOWDOWN' && this.bossGoblin?.userData.alive) {
+      this.showToast(`Collect ${this.totalRings - this.ringsCollected} more crackers to power up MEGA STORMY!`, 2600);
+    } else {
+      this.triggerStormyAntic('bark');
+    }
+  }
+
+  triggerMegaStormyBossEat() {
+    if (this.megaStormyActive) return;
+    this.megaStormyActive = true;
+    this.bossDefeatTimer = 0;
+    sound.playPowerup();
+    sound.playBark(2);
+    this.stormy.userData.bubble.userData.setText('⚡ MEGA STORMY!! ⚡');
+    this.stormy.userData.bubble.visible = true;
+    this.stormy.userData.bubbleTimer = 5.0;
+    this.showToast('⚡ STORMY GOT SUPERPOWERS AND GREW MASSIVE!! CHOMP THAT BOSS GOBLIN! 🐶👹', 5000);
+  }
+
   _checkCurrentNodeEvents(manual) {
     if (this.phase === 'PLAY_FAMILY') {
       let newlyFound = false;
@@ -308,9 +521,10 @@ class CastleWaimateEngine {
         if (!this.foundIds.has(def.id) && def.startNode === this.currentNodeId) {
           this.foundIds.add(def.id);
           newlyFound = true;
+          this.score += 100;
           this.cinematicZoom = 1.6;
           sound.playFound();
-          this.showToast(def.foundQuote, 4200);
+          this.showToast(`${def.foundQuote} (+100)`, 4200);
         }
       });
       this._syncFogVisibility();
@@ -319,7 +533,7 @@ class CastleWaimateEngine {
         this.phase = 'PLAY_RINGS';
         this.world.spawnCrackers(this.level.crackerNodes, this.level.nodes);
         setTimeout(() => {
-          this.showToast('All family found! Now collect all 10 Christmas Crackers around 3 Hughes St!', 5000);
+          this.showToast('All family found! Now collect all 10 Christmas Crackers around Castle Waimate!', 5000);
           this._updateHUD();
           this._broadcast();
         }, 1600);
@@ -327,19 +541,42 @@ class CastleWaimateEngine {
     } else if (this.phase === 'PLAY_RINGS') {
       if (this.world.collectCracker(this.currentNodeId)) {
         this.ringsCollected++;
+        this.score += 100;
         this.cinematicZoom = 0.8;
         sound.playRing();
-        this.showToast(`Christmas Cracker ${this.ringsCollected} / ${this.totalRings} collected! 🧨`, 2200);
+        this.showToast(`Christmas Cracker ${this.ringsCollected} / ${this.totalRings}! (+100) 🧨`, 2200);
         if (this.ringsCollected >= this.totalRings) {
           this.phase = 'PLAY_FIREPIT';
-          this.showToast('All 10 Christmas Crackers found! Gather everyone at the Backyard Fire Pit!', 5500);
+          this.showToast('All 10 Christmas Crackers found! Gather at the Backyard Fire Pit!', 5500);
         }
       } else if (manual) {
-        this.showToast('Look for the spinning Christmas Crackers around 3 Hughes Street!', 2200);
+        this.showToast('Look for spinning Christmas Crackers around Castle Waimate!', 2200);
       }
     } else if (this.phase === 'PLAY_FIREPIT') {
       if (this.currentNodeId === this.level.firepitNode) {
+        this._saveHighScore('Level 1 Cleared');
         this.startFinale();
+      }
+    } else if (this.phase === 'PLAY_RANDOM' || this.phase === 'BOSS_SHOWDOWN') {
+      if (this.world.collectCracker(this.currentNodeId)) {
+        this.ringsCollected++;
+        this.score += 100;
+        this.cinematicZoom = 0.75;
+        sound.playRing();
+        this.showToast(`Cracker ${this.ringsCollected}/${this.totalRings} grabbed! (+100) 🧨`, 2000);
+
+        if (this.ringsCollected >= this.totalRings) {
+          const timeBonus = Math.round(this.timeLeft);
+          this.score += timeBonus;
+          if (this.phase === 'BOSS_SHOWDOWN') {
+            this.triggerMegaStormyBossEat();
+          } else {
+            this._saveHighScore(`Level ${this.level.levelNumber} Cleared`);
+            this.showToast(`🎉 Level ${this.level.levelNumber} Complete! +${timeBonus} Time Bonus! Loading Level ${this.level.levelNumber + 1}...`, 4200);
+            sound.playFound();
+            setTimeout(() => this.startLevel(this.levelIndex + 1), 3600);
+          }
+        }
       }
     }
     this._updateHUD();
@@ -350,10 +587,11 @@ class CastleWaimateEngine {
     this.phase = 'FINALE_ARRIVAL';
     this.finaleTime = 0;
     this.el.soloPad.classList.add('hidden');
+    this.el.soloSicBtn?.classList.add('hidden');
+    this.el.statTimer.classList.add('hidden');
     this.world.setFinaleFogClear(true);
     for (const p of this.people.values()) p.visible = true;
 
-    // Arrange all 5 family members in a circle around the backyard fire pit!
     const fp = this.level.nodes.firepit.pos;
     CHARACTERS.forEach((def, i) => {
       const p = this.people.get(def.id);
@@ -361,7 +599,6 @@ class CastleWaimateEngine {
       p.userData.circlePos = new THREE.Vector3(fp[0] + Math.cos(ang) * 3.5, 0, fp[2] + Math.sin(ang) * 3.5);
     });
 
-    // Spawn the White Nissan Skyline pulled by 4 Reindeer in the sky!
     this.skylineRig = createSkylineSleigh();
     this.skylineRig.position.set(28, 22, -38);
     this.skylineRig.rotation.y = -0.75;
@@ -388,9 +625,12 @@ class CastleWaimateEngine {
     this.nikko.userData.circlePos = new THREE.Vector3(fp[0] + 2.4, 0, fp[2] + 2.5);
     this.world.scene.add(this.nikko);
 
-    this.stormy = createStormy();
+    if (!this.stormy) {
+      this.stormy = createStormy();
+      this.world.scene.add(this.stormy);
+    }
+    this.stormy.scale.setScalar(1.0);
     this.stormy.position.set(fp[0] + 5.8, 0, fp[2] + 0.8);
-    this.world.scene.add(this.stormy);
 
     this.phase = 'FINALE_PARTY';
     clearTimeout(this._toastTimer);
@@ -398,6 +638,7 @@ class CastleWaimateEngine {
     this.el.finaleBanner.classList.remove('hidden');
     if (this.soloMode) this.el.soloParty.classList.remove('hidden');
 
+    // Switch from Xmas Jingle to Techno Party Music!
     sound.startTechno();
     this.triggerStormyAntic('bark');
     for (let i = 0; i < 4; i++) {
@@ -432,24 +673,34 @@ class CastleWaimateEngine {
     const othersFound = Math.max(0, this.foundIds.size - 1);
     this.el.statFamily.textContent = `👨‍👩‍👧‍👦 Family ${othersFound}/4`;
     this.el.statRings.textContent = `🧨 Crackers ${this.ringsCollected}/${this.totalRings}`;
+    this.el.statScore.textContent = `⭐ ${Math.round(this.score)}`;
+
+    if (['PLAY_RANDOM', 'BOSS_SHOWDOWN'].includes(this.phase)) {
+      const m = String(Math.floor(this.timeLeft / 60)).padStart(2, '0');
+      const s = String(Math.floor(this.timeLeft % 60)).padStart(2, '0');
+      this.el.statTimer.innerHTML = `⏱️ ${m}<span class="blink-colon">:</span>${s}`;
+    }
 
     const objMap = {
       BOOT: 'Tap Start to wake TV & Audio',
       PAIRING: 'Scan QR Code with Android Controller',
       SELECT_CHAR: 'Pick Your Character on Phone',
-      SELECT_LEVEL: 'Choose Level 1 to Begin',
-      PLAY_FAMILY: `Find all family members (${othersFound}/4)`,
-      PLAY_RINGS: `Collect 10 Christmas Crackers (${this.ringsCollected}/10)`,
-      PLAY_FIREPIT: 'Gather at the Backyard Fire Pit!',
+      SELECT_LEVEL: 'Choose a Level (1–10) to Begin',
+      PLAY_FAMILY: `Level 1 · Find all family members (${othersFound}/4)`,
+      PLAY_RINGS: `Level 1 · Collect 10 Christmas Crackers (${this.ringsCollected}/10)`,
+      PLAY_FIREPIT: 'Level 1 · Gather at the Backyard Fire Pit!',
+      PLAY_RANDOM: `Level ${this.level.levelNumber} · Grab 10 Crackers before time runs out! Sic Stormy on Elves!`,
+      BOSS_SHOWDOWN: `LEVEL 10 BOSS GOBLIN · Grab 10 Crackers & Unleash MEGA STORMY!`,
       FINALE_ARRIVAL: 'Look up! A White Pearl 2005 Skyline & Reindeer!',
-      FINALE_PARTY: 'Merry Christmas! Dance, Fireworks & Stormy!',
+      FINALE_PARTY: 'Merry Christmas! Techno Party, Fireworks & Stormy! (Tap Next Level for Elf Hunt!)',
+      TIME_UP: 'Time Up! Tap Next Level or Restart on Controller!',
     };
     this.el.objectiveText.textContent = objMap[this.phase] || '';
   }
 
   _updateSoloControls() {
     if (!this.soloMode) return;
-    const inPlay = ['PLAY_FAMILY', 'PLAY_RINGS', 'PLAY_FIREPIT'].includes(this.phase);
+    const inPlay = ['PLAY_FAMILY', 'PLAY_RINGS', 'PLAY_FIREPIT', 'PLAY_RANDOM', 'BOSS_SHOWDOWN'].includes(this.phase);
     this.el.soloPad.classList.toggle('hidden', !inPlay);
     if (!inPlay) return;
     const links = this.level.nodes[this.currentNodeId]?.links || {};
@@ -470,15 +721,151 @@ class CastleWaimateEngine {
 
     this.net.broadcastState({
       phase: this.phase,
+      levelNumber: this.level.levelNumber || 1,
       selectedCharId: this.selectedCharId,
       locationLabel: node?.label || 'Castle Waimate',
       dirs,
+      score: Math.round(this.score),
+      timeLeft: Math.ceil(this.timeLeft),
       familyFound: Math.max(0, this.foundIds.size - 1),
       ringsCollected: this.ringsCollected,
       totalRings: this.totalRings,
       characters: CHARACTERS.map((c) => ({ id: c.id, name: c.name, role: c.role, photo: c.photo })),
       levels: LEVELS.map((l) => ({ id: l.id, name: l.name, subtitle: l.subtitle, unlocked: l.unlocked })),
     });
+  }
+
+  _updateElvesAndStormy(dt) {
+    const allNodeIds = Object.keys(this.level.nodes);
+
+    // 5-minute countdown timer
+    if (!this.megaStormyActive) {
+      this.timeLeft = Math.max(0, this.timeLeft - dt);
+      this._updateHUD();
+      if (this.timeLeft <= 0) {
+        this.phase = 'TIME_UP';
+        this._saveHighScore(`Time Up (Lvl ${this.level.levelNumber})`);
+        this.toggleScoreboard(true);
+        this._broadcast();
+        return;
+      }
+    }
+
+    // Move Naughty Elves & steal/regenerate crackers at different spots!
+    this.elves.forEach((elf) => {
+      const u = elf.userData;
+      if (!u.alive) return;
+      const targetPos = this.level.nodes[u.targetNodeId].pos;
+      const tv = new THREE.Vector3(targetPos[0], 0, targetPos[2]);
+      const d = elf.position.distanceTo(tv);
+      if (d > 0.25) {
+        const v = tv.clone().sub(elf.position).normalize();
+        elf.position.addScaledVector(v, Math.min(d, dt * (2.6 + (this.level.levelNumber || 2) * 0.22)));
+        elf.rotation.y = Math.atan2(v.x, v.z);
+        elf.position.y = Math.abs(Math.sin(this.elapsed * 12)) * 0.16;
+      } else {
+        u.nodeId = u.targetNodeId;
+        // Steal uncollected cracker at this node & regenerate it at a DIFFERENT node!
+        if (this.world.crackerMeshes.has(u.nodeId)) {
+          this.world.collectCracker(u.nodeId);
+          const candidates = allNodeIds.filter((id) => id !== u.nodeId && !this.world.crackerMeshes.has(id));
+          if (candidates.length > 0) {
+            const newSpot = candidates[Math.floor(Math.random() * candidates.length)];
+            this.world.spawnSingleCracker(newSpot, this.level.nodes);
+            sound.playElfLaugh();
+            this.showToast(`😈 Naughty Elf stole a cracker! It respawned at ${this.level.nodes[newSpot].label}!`, 2600);
+          }
+        }
+        u.moveTimer -= dt;
+        if (u.moveTimer <= 0) {
+          u.moveTimer = 1.8 + Math.random() * 1.8;
+          const links = Object.values(this.level.nodes[u.nodeId].links || {});
+          u.targetNodeId = links.length ? links[Math.floor(Math.random() * links.length)] : allNodeIds[0];
+        }
+      }
+    });
+
+    // Animate Level 10 Boss Goblin
+    if (this.bossGoblin && this.bossGoblin.userData.alive) {
+      const bu = this.bossGoblin.userData;
+      bu.armL.rotation.x = Math.sin(this.elapsed * 5) * 0.6;
+      bu.armR.rotation.x = -Math.sin(this.elapsed * 5) * 0.6;
+      this.bossGoblin.position.y = Math.abs(Math.sin(this.elapsed * 4)) * 0.22;
+    }
+
+    // Animate Stormy Ally / Elf Hunter / MEGA STORMY Boss Eater!
+    if (this.stormy) {
+      const su = this.stormy.userData;
+      su.tail.rotation.y = Math.sin(this.elapsed * 20) * 0.55;
+      if (su.bubbleTimer > 0) {
+        su.bubbleTimer -= dt;
+        if (su.bubbleTimer <= 0) su.bubble.visible = false;
+      }
+
+      if (this.megaStormyActive && this.bossGoblin) {
+        this.bossDefeatTimer += dt;
+        // Grow Stormy MASSIVE (3.6x!) and charge the Boss Goblin!
+        const targetScale = Math.min(3.6, 1.0 + this.bossDefeatTimer * 1.6);
+        this.stormy.scale.setScalar(targetScale);
+        const dir = this.bossGoblin.position.clone().sub(this.stormy.position);
+        if (dir.length() > 1.4 && this.bossGoblin.userData.alive) {
+          dir.normalize();
+          this.stormy.position.addScaledVector(dir, dt * 11);
+          this.stormy.rotation.y = Math.atan2(dir.x, dir.z);
+        } else if (this.bossGoblin.userData.alive) {
+          // CHOMP! Mega Stormy eats the Boss Goblin up!!
+          this.bossGoblin.userData.alive = false;
+          this.world.scene.remove(this.bossGoblin);
+          this.score += 1000;
+          sound.playChomp();
+          sound.playFirework();
+          this.world.launchFirework(0.5, 8, -17.5);
+          su.bubble.userData.setText('BURP! DELICIOUS! 🐶');
+          su.bubble.visible = true;
+          su.bubbleTimer = 4.0;
+          this._saveHighScore('Level 10 BOSS DEFEATED!');
+          this.showToast('🏆 MEGA STORMY ATE THE BOSS GOBLIN UP!! +1000 PTS! CHRISTMAS SAVED!!', 5000);
+          setTimeout(() => this.startFinale(), 2800);
+        }
+      } else if (this.stormyHuntTarget && this.stormyHuntTarget.userData.alive) {
+        const dir = this.stormyHuntTarget.position.clone().sub(this.stormy.position);
+        if (dir.length() > 0.8) {
+          dir.normalize();
+          this.stormy.position.addScaledVector(dir, dt * 12.5);
+          this.stormy.rotation.y = Math.atan2(dir.x, dir.z);
+          su.body.position.y = Math.abs(Math.sin(this.elapsed * 20)) * 0.25;
+        } else {
+          // CHOMP! Stormy eats the Naughty Elf!
+          const elf = this.stormyHuntTarget;
+          elf.userData.alive = false;
+          elf.visible = false;
+          this.stormyHuntTarget = null;
+          this.score += 150;
+          sound.playChomp();
+          su.bubble.userData.setText('CHOMP! YUM! +150');
+          su.bubble.visible = true;
+          su.bubbleTimer = 2.2;
+          this.showToast('🐶 CHOMP! Stormy ate a Naughty Elf! (+150 pts)', 2600);
+          // Respawn elf after 18s to keep the chase fun
+          setTimeout(() => {
+            if (['PLAY_RANDOM', 'BOSS_SHOWDOWN'].includes(this.phase)) {
+              elf.userData.alive = true;
+              elf.visible = true;
+            }
+          }, 18000);
+          this._updateHUD();
+        }
+      } else {
+        // Follow player happily
+        const target = this.playerPos.clone().add(new THREE.Vector3(1.5, 0, 1.2));
+        const d = this.stormy.position.distanceTo(target);
+        if (d > 0.3) {
+          const v = target.clone().sub(this.stormy.position).normalize();
+          this.stormy.position.addScaledVector(v, Math.min(d, dt * 7.8));
+          this.stormy.rotation.y = Math.atan2(v.x, v.z);
+        }
+      }
+    }
   }
 
   _loop() {
@@ -488,7 +875,7 @@ class CastleWaimateEngine {
 
     this.world.update(dt, this.elapsed);
 
-    if (['PLAY_FAMILY', 'PLAY_RINGS', 'PLAY_FIREPIT'].includes(this.phase) && this.selectedCharId) {
+    if (['PLAY_FAMILY', 'PLAY_RINGS', 'PLAY_FIREPIT', 'PLAY_RANDOM', 'BOSS_SHOWDOWN'].includes(this.phase) && this.selectedCharId) {
       const player = this.people.get(this.selectedCharId);
       const dist = this.playerPos.distanceTo(this.playerTarget);
       if (dist > 0.08) {
@@ -503,17 +890,12 @@ class CastleWaimateEngine {
       }
       player.position.copy(this.playerPos);
 
-      // Found family members follow behind the player in a joyful line!
       let followIdx = 1;
       CHARACTERS.forEach((def) => {
         const p = this.people.get(def.id);
         if (!p || def.id === this.selectedCharId) return;
         if (this.foundIds.has(def.id)) {
-          const offset = new THREE.Vector3(
-            Math.sin(followIdx * 1.4) * 1.6,
-            0,
-            1.4 + followIdx * 1.15
-          );
+          const offset = new THREE.Vector3(Math.sin(followIdx * 1.4) * 1.6, 0, 1.4 + followIdx * 1.15);
           const target = this.playerPos.clone().add(offset);
           const d = p.position.distanceTo(target);
           if (d > 0.2) {
@@ -530,14 +912,16 @@ class CastleWaimateEngine {
         }
       });
 
-      // Cinematic follow camera with smooth discovery dolly-in
+      if (this.phase === 'PLAY_RANDOM' || this.phase === 'BOSS_SHOWDOWN') {
+        this._updateElvesAndStormy(dt);
+      }
+
       if (this.cinematicZoom > 0) this.cinematicZoom = Math.max(0, this.cinematicZoom - dt * 1.4);
       const zoomPull = this.cinematicZoom * 2.8;
       this.camPosTarget.set(this.playerPos.x * 0.78, 10.6 - zoomPull * 0.45, this.playerPos.z + 13.2 - zoomPull);
       this.camLookTarget.set(this.playerPos.x * 0.88, 1.5, this.playerPos.z - 1.8);
     } else if (this.phase === 'FINALE_ARRIVAL' || this.phase === 'FINALE_PARTY') {
       const fp = new THREE.Vector3(0.5, 0, -17.5);
-      // Move family into circle around fire pit & dance!
       CHARACTERS.forEach((def) => {
         const p = this.people.get(def.id);
         if (!p?.userData.circlePos) return;
@@ -546,7 +930,6 @@ class CastleWaimateEngine {
         animatePerson(p, dt, this.phase === 'FINALE_PARTY' ? 'dance' : 'idle', this.elapsed);
       });
 
-      // Animate Skyline + Reindeer swooping down & landing in backyard
       if (this.skylineRig) {
         this.finaleTime += dt;
         const t = Math.min(1, this.finaleTime / 4.8);
@@ -556,7 +939,6 @@ class CastleWaimateEngine {
         this.skylineRig.position.lerpVectors(startPos, landingPos, ease);
         this.skylineRig.position.y += Math.sin(t * Math.PI) * 3.5;
 
-        // Reindeer gallop / bob
         this.skylineRig.userData.reindeerList.forEach((deer) => {
           const amp = t < 1 ? 0.35 : 0.1;
           deer.position.y = deer.userData.baseY + Math.sin(this.elapsed * 9 + deer.userData.phase) * amp;
@@ -568,14 +950,12 @@ class CastleWaimateEngine {
       }
 
       if (this.phase === 'FINALE_PARTY') {
-        // Uncle Nikko dances around the fire pit
         if (this.nikko) {
           this.nikko.position.lerp(this.nikko.userData.circlePos, dt * 2.4);
           this.nikko.lookAt(fp.x, 0, fp.z);
           animatePerson(this.nikko, dt, 'dance', this.elapsed);
         }
 
-        // Stormy animations + funny autonomous barks!
         if (this.stormy) {
           const su = this.stormy.userData;
           su.tail.rotation.y = Math.sin(this.elapsed * 22) * 0.55;
@@ -609,7 +989,6 @@ class CastleWaimateEngine {
           }
         }
 
-        // Endless Fireworks Loop!
         this.fireworkCooldown -= dt;
         if (this.fireworkCooldown <= 0) {
           this.fireworkCooldown = 1.1 + Math.random() * 1.2;
@@ -618,7 +997,6 @@ class CastleWaimateEngine {
         }
       }
 
-      // Dramatic cinematic camera: low-angle sky tracking on arrival -> sweeping hero orbit at fire pit
       if (this.phase === 'FINALE_ARRIVAL' && this.skylineRig) {
         this.camPosTarget.set(fp.x - 6.5, 4.6, fp.z + 12.5);
         this.camLookTarget.copy(this.skylineRig.position).lerp(fp, 0.35);
@@ -628,7 +1006,6 @@ class CastleWaimateEngine {
         this.camLookTarget.set(fp.x + 1.8, 1.8, fp.z);
       }
     } else {
-      // Gentle scenic orbit over Castle Waimate before game starts
       const a = this.elapsed * 0.14;
       this.camPosTarget.set(Math.sin(a) * 22, 14.5, Math.cos(a) * 22 + 2);
       this.camLookTarget.set(0, 1.2, -3);

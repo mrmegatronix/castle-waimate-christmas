@@ -14,7 +14,7 @@
       <div class="status-pill" id="conn-status">Connecting...</div>
     </header>
 
-    <!-- Manual Room Code Entry (if opened without QR) -->
+    <!-- Manual Room Code Entry -->
     <section id="view-join" class="panel hidden">
       <h2>Enter TV Room Code</h2>
       <div class="manual-box">
@@ -34,19 +34,22 @@
       <div id="char-grid" class="char-grid"></div>
     </section>
 
-    <!-- Level Select -->
+    <!-- Level Select (Levels 1–10) -->
     <section id="view-level" class="panel hidden">
-      <h2>Choose Your Adventure</h2>
-      <div id="level-list" style="display:flex;flex-direction:column;gap:12px;"></div>
+      <h2>Choose Level (1–10)</h2>
+      <div id="level-list" style="display:flex;flex-direction:column;gap:10px;max-height:76dvh;overflow-y:auto;"></div>
     </section>
 
     <!-- Gameplay Directional Story Controller -->
     <section id="view-play" class="panel hidden">
       <div class="stats-bar">
-        <span id="c-family">👨‍👩‍👧‍👦 Family 0/4</span>
-        <span id="c-rings">🧨 Crackers 0/10</span>
+        <span id="c-family">👨‍👩‍👧‍👦 0/4</span>
+        <span id="c-rings">🧨 0/10</span>
+        <span id="c-score">⭐ 0</span>
+        <span id="c-timer" class="hidden">⏱️ 5:00</span>
       </div>
       <div class="loc-banner" id="c-location">📍 Castle Waimate</div>
+      <button id="btn-sic-stormy" class="btn-primary hidden" style="width:100%;">🐶 Sic Stormy on Elves / Boss!</button>
       <div class="dpad">
         <div></div>
         <button class="pad-btn" data-dir="forward">
@@ -84,6 +87,7 @@
         <button class="party-btn" data-party="spin"><span class="emoji">🌀</span><span>Stormy SPIN!</span></button>
         <button class="party-btn" data-party="firework"><span class="emoji">🎆</span><span>FIREWORKS!</span></button>
       </div>
+      <button class="btn-primary" data-party="nextLevel" style="width:100%;margin-top:8px;">▶ Play Random Elf Levels (2–10)!</button>
     </section>
   </main>
 
@@ -154,9 +158,19 @@
           });
         }
         showView('level');
-      } else if (['PLAY_FAMILY', 'PLAY_RINGS', 'PLAY_FIREPIT'].includes(s.phase)) {
-        document.getElementById('c-family').textContent = `👨‍👩‍👧‍👦 Family ${s.familyFound}/4`;
-        document.getElementById('c-rings').textContent = `🧨 Crackers ${s.ringsCollected}/${s.totalRings}`;
+      } else if (['PLAY_FAMILY', 'PLAY_RINGS', 'PLAY_FIREPIT', 'PLAY_RANDOM', 'BOSS_SHOWDOWN'].includes(s.phase)) {
+        const isRandom = s.phase === 'PLAY_RANDOM' || s.phase === 'BOSS_SHOWDOWN';
+        document.getElementById('c-family').textContent = isRandom ? `Lvl ${s.levelNumber}` : `👨‍👩‍👧‍👦 ${s.familyFound}/4`;
+        document.getElementById('c-rings').textContent = `🧨 ${s.ringsCollected}/${s.totalRings}`;
+        document.getElementById('c-score').textContent = `⭐ ${s.score || 0}`;
+        const tEl = document.getElementById('c-timer');
+        tEl.classList.toggle('hidden', !isRandom);
+        if (isRandom) {
+          const m = String(Math.floor((s.timeLeft || 0) / 60)).padStart(2, '0');
+          const sec = String((s.timeLeft || 0) % 60).padStart(2, '0');
+          tEl.textContent = `⏱️ ${m}:${sec}`;
+        }
+        document.getElementById('btn-sic-stormy').classList.toggle('hidden', !isRandom);
         document.getElementById('c-location').textContent = `📍 ${s.locationLabel}`;
         document.querySelectorAll('[data-dir]').forEach((btn) => {
           const dest = s.dirs?.[btn.dataset.dir];
@@ -167,7 +181,7 @@
       } else if (s.phase === 'FINALE_ARRIVAL') {
         waitMsg.textContent = 'Look at the TV!! 🚗🦌🎄';
         showView('wait');
-      } else if (s.phase === 'FINALE_PARTY') {
+      } else if (s.phase === 'FINALE_PARTY' || s.phase === 'TIME_UP') {
         showView('party');
       }
     }
@@ -191,6 +205,7 @@
       btn.addEventListener('click', () => send({ action: 'move', dir: btn.dataset.dir }));
     });
     document.getElementById('btn-interact').addEventListener('click', () => send({ action: 'interact' }));
+    document.getElementById('btn-sic-stormy').addEventListener('click', () => send({ action: 'sicStormy' }));
     document.querySelectorAll('[data-party]').forEach((btn) => {
       btn.addEventListener('click', () => send({ action: btn.dataset.party }));
     });

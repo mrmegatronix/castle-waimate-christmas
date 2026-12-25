@@ -376,3 +376,31 @@ body::after {
   gap: 10px;
   z-index: 35;
 }
+
+/* High Scoreboard Rows */
+.scores-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-top: 12px;
+  max-height: 360px;
+  overflow-y: auto;
+}
+
+.score-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  background: rgba(30, 41, 59, 0.9);
+  border: 1px solid rgba(250, 204, 21, 0.35);
+  border-radius: 12px;
+  padding: 8px 14px;
+  font-size: 18px;
+  font-weight: 700;
+}
+
+.s-rank { color: var(--gold); width: 32px; }
+.s-img { width: 36px; height: 36px; border-radius: 50%; object-fit: cover; border: 2px solid var(--gold); }
+.s-name { flex: 1; text-align: left; white-space: nowrap; }
+.s-lvl { color: #94a3b8; font-size: 14px; white-space: nowrap; }
+.s-pts { color: var(--gold); white-space: nowrap; }

@@ -74,7 +74,7 @@ export const LEVELS = [
     nodes: {
       front_gate: {
         id: 'front_gate',
-        label: 'Hughes St Gate',
+        label: 'Castle Waimate Gate',
         pos: [0, 0, 14.5],
         links: { forward: 'front_yard', right: 'driveway_south' },
       },
@@ -160,10 +160,42 @@ export const LEVELS = [
     ],
     firepitNode: 'firepit',
   },
-  {
-    id: 'level2',
-    name: 'Level 2: Waimate Oval Race',
-    subtitle: 'Coming Soon — Multi-Phone Party Mode!',
-    unlocked: false,
-  },
 ];
+
+// Random Level Generator: Levels 2 to 10 (5-minute timer, Naughty Elves stealing crackers, Level 10 Boss Goblin!)
+const ALL_NODES = Object.keys(LEVELS[0].nodes);
+
+export function pickRandomCrackerNodes(count = 10, excludeNodeId = null) {
+  const pool = ALL_NODES.filter((id) => id !== excludeNodeId);
+  for (let i = pool.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1));
+    [pool[i], pool[j]] = [pool[j], pool[i]];
+  }
+  return pool.slice(0, Math.min(count, pool.length));
+}
+
+export function generateRandomLevel(levelNumber) {
+  const isBoss = levelNumber === 10;
+  const elfCount = isBoss ? 3 : Math.min(5, 1 + Math.floor(levelNumber / 2));
+  return {
+    id: `level${levelNumber}`,
+    levelNumber,
+    mode: isBoss ? 'BOSS' : 'RANDOM',
+    name: isBoss
+      ? 'Level 10: BOSS GOBLIN SHOWDOWN!'
+      : `Level ${levelNumber}: Naughty Elf Cracker Hunt`,
+    subtitle: isBoss
+      ? 'Big Goblin wants the crackers! Collect 10 & unleash MEGA STORMY!'
+      : `5:00 timer · ${elfCount} Naughty Elves stealing crackers · Sic Stormy on them!`,
+    unlocked: true,
+    timeLimitSec: 300,
+    elfCount,
+    nodes: LEVELS[0].nodes,
+    crackerNodes: pickRandomCrackerNodes(10),
+    firepitNode: 'firepit',
+  };
+}
+
+for (let n = 2; n <= 10; n++) {
+  LEVELS.push(generateRandomLevel(n));
+}
