@@ -612,4 +612,4 @@ class CastleWaimateEngine {
   }
 }
 
-new CastleWaimateEngine();
+window.__game = new CastleWaimateEngine();

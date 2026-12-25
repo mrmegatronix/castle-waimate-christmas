@@ -44,7 +44,7 @@ export function getWaimateTime() {
 }
 
 export function computeSkyTheme(decimalHour, weather) {
-  const cloudDim = 1 - (weather.clouds || 0) * 0.35;
+  const cloudDim = 1 - (weather.clouds || 0) * 0.18;
   // NZ Summer Christmas: sunrise ~05:45, sunset ~21:15
   if (decimalHour >= 7.2 && decimalHour < 18.8) {
     return {
@@ -53,9 +53,9 @@ export function computeSkyTheme(decimalHour, weather) {
       skyBottom: 0xbae6fd,
       fog: 0x93c5fd,
       ambient: 0xffffff,
-      ambientIntensity: 0.65 * cloudDim,
-      sunColor: 0xfff7ed,
-      sunIntensity: 1.15 * cloudDim,
+      ambientIntensity: 1.15 * cloudDim,
+      sunColor: 0xfffbeb,
+      sunIntensity: 1.45 * cloudDim,
       stars: 0,
       sunElevation: Math.sin(((decimalHour - 6) / 15) * Math.PI),
     };
@@ -63,15 +63,15 @@ export function computeSkyTheme(decimalHour, weather) {
   if (decimalHour >= 18.8 && decimalHour < 21.4) {
     return {
       phase: 'Golden Dusk',
-      skyTop: 0x1e1b4b,
+      skyTop: 0x1e2959,
       skyBottom: 0xf97316,
-      fog: 0x4338ca,
-      ambient: 0xfdba74,
-      ambientIntensity: 0.55 * cloudDim,
-      sunColor: 0xfb923c,
-      sunIntensity: 0.85 * cloudDim,
-      stars: 0.45,
-      sunElevation: 0.18,
+      fog: 0x312e81,
+      ambient: 0xf1f5f9,
+      ambientIntensity: 1.05 * cloudDim,
+      sunColor: 0xfff1dc,
+      sunIntensity: 1.25 * cloudDim,
+      stars: 0.55,
+      sunElevation: 0.25,
     };
   }
   if (decimalHour >= 5.2 && decimalHour < 7.2) {
@@ -80,23 +80,23 @@ export function computeSkyTheme(decimalHour, weather) {
       skyTop: 0x312e81,
       skyBottom: 0xf472b6,
       fog: 0x6366f1,
-      ambient: 0xfbcfe8,
-      ambientIntensity: 0.55 * cloudDim,
-      sunColor: 0xfde68a,
-      sunIntensity: 0.75 * cloudDim,
+      ambient: 0xf8fafc,
+      ambientIntensity: 1.0 * cloudDim,
+      sunColor: 0xfef3c7,
+      sunIntensity: 1.15 * cloudDim,
       stars: 0.3,
-      sunElevation: 0.15,
+      sunElevation: 0.2,
     };
   }
   return {
     phase: 'Christmas Night',
-    skyTop: 0x050816,
+    skyTop: 0x070d1f,
     skyBottom: 0x0f172a,
     fog: 0x0b1120,
-    ambient: 0x93c5fd,
-    ambientIntensity: 0.38,
-    sunColor: 0xbfdbfe,
-    sunIntensity: 0.42,
+    ambient: 0xdbeafe,
+    ambientIntensity: 0.82,
+    sunColor: 0xe0f2fe,
+    sunIntensity: 0.85,
     stars: 1.0,
     sunElevation: -0.2,
   };

@@ -61,12 +61,11 @@ html, body {
   background: var(--panel);
   border: 1.5px solid var(--border);
   border-radius: 999px;
-  padding: 10px 18px;
-  font-size: clamp(14px, 1.35vw, 22px);
+  padding: 7px 13px;
+  font-size: clamp(12px, 1.05vw, 18px);
   font-weight: 700;
   white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
+  flex-shrink: 0;
   backdrop-filter: blur(8px);
   box-shadow: 0 6px 20px rgba(0, 0, 0, 0.4);
   pointer-events: auto;

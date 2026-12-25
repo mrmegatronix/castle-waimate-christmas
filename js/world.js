@@ -505,7 +505,7 @@ export class CastleWaimateWorld {
   }
 
   launchFirework(x = (Math.random() - 0.5) * 26, y = 11 + Math.random() * 8, z = -18 + (Math.random() - 0.5) * 14) {
-    const count = 48;
+    const count = 72;
     const pos = new Float32Array(count * 3);
     const vel = [];
     const palette = [0xff2e63, 0xfacc15, 0x38bdf8, 0x4ade80, 0xc084fc, 0xfb923c];
@@ -526,10 +526,10 @@ export class CastleWaimateWorld {
     }
     const geo = new THREE.BufferGeometry();
     geo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
-    const mat = new THREE.PointsMaterial({ color, size: 0.55, transparent: true, opacity: 1 });
+    const mat = new THREE.PointsMaterial({ color, size: 0.95, transparent: true, opacity: 1 });
     const pts = new THREE.Points(geo, mat);
     this.scene.add(pts);
-    this.fireworks.push({ pts, vel, age: 0, life: 1.9 });
+    this.fireworks.push({ pts, vel, age: 0, life: 2.1 });
   }
 
   update(dt, time) {
