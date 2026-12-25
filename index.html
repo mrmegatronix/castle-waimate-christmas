@@ -66,17 +66,19 @@
 
   <!-- QR Controller Pairing Overlay -->
   <section id="pair-overlay" class="overlay hidden">
-    <div class="card">
-      <h1>📱 Scan to Play</h1>
-      <p class="sub">Scan this QR code with another Android phone to use as controller</p>
+    <div class="card pair-card">
       <div class="qr-wrap" id="qr-container"></div>
-      <div class="room-row">
-        <span>Room Code:</span>
-        <span class="room-code" id="room-code-text">----</span>
+      <div class="pair-info">
+        <h1>📱 Scan to Play</h1>
+        <p class="sub">Scan with another Android phone to control</p>
+        <div class="room-row">
+          <span>Room Code:</span>
+          <span class="room-code" id="room-code-text">----</span>
+        </div>
+        <p class="hint-line" id="net-status">Connecting...</p>
+        <p class="hint-line">Keep both phones on the same Home Wi-Fi</p>
+        <button id="btn-solo-mode" class="secondary-btn">Play Solo (On-Screen Controls)</button>
       </div>
-      <p class="hint-line" id="net-status">Connecting...</p>
-      <p class="hint-line">Tip: Keep both Android phones on the same Home Wi-Fi</p>
-      <button id="btn-solo-mode" class="secondary-btn">Play Solo (On-Screen Controls)</button>
     </div>
   </section>
 

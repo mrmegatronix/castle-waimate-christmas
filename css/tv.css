@@ -268,23 +268,43 @@ html, body {
   white-space: nowrap;
 }
 
-.qr-wrap {
-  background: #ffffff;
-  padding: 1.4cqh;
-  border-radius: 1.5cqw;
-  display: flex;
+.pair-card {
+  max-width: 78cqw;
+  flex-direction: row;
   align-items: center;
   justify-content: center;
-  width: 38cqh;
-  height: 38cqh;
+  gap: 3.5cqw;
+  padding: 3.5cqh 3.5cqw;
+  text-align: left;
+}
+
+.pair-info {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  justify-content: center;
+  gap: 1.8cqh;
+  min-width: 0;
+  flex: 1;
+}
+
+.qr-wrap {
+  position: relative;
+  background: #ffffff;
+  padding: 1.8cqh;
+  border-radius: 1.6cqw;
+  width: 52cqh;
+  height: 52cqh;
+  flex-shrink: 0;
   box-shadow: 0 0.8cqw 2.2cqw rgba(0, 0, 0, 0.5);
 }
 
 .qr-wrap img, .qr-wrap canvas {
-  width: 100% !important;
-  height: 100% !important;
+  position: absolute;
+  inset: 1.8cqh;
+  width: calc(100% - 3.6cqh) !important;
+  height: calc(100% - 3.6cqh) !important;
   object-fit: contain;
-  display: block;
 }
 
 .room-row {
