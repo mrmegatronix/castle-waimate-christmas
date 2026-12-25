@@ -30,6 +30,7 @@ class CastleWaimateEngine {
     this.ringsCollected = 0;
     this.totalRings = 10;
     this.cinematicZoom = 0;
+    this.idleTime = 0;
 
     // Score & 5-minute countdown timer for Levels 2-10
     this.score = 0;
@@ -1201,9 +1202,29 @@ class CastleWaimateEngine {
       this._renderMinimap();
 
       if (this.cinematicZoom > 0) this.cinematicZoom = Math.max(0, this.cinematicZoom - dt * 1.4);
-      const zoomPull = this.cinematicZoom * 2.8;
-      this.camPosTarget.set(this.playerPos.x * 0.78, 10.6 - zoomPull * 0.45, this.playerPos.z + 13.2 - zoomPull);
-      this.camLookTarget.set(this.playerPos.x * 0.88, 1.5, this.playerPos.z - 1.8);
+      if (this.isMoving) {
+        this.idleTime = 0;
+      } else {
+        this.idleTime += dt;
+      }
+
+      if (this.idleTime > 1.2) {
+        // Cinematic zoom-in & slow hero orbit when character stops
+        const blend = Math.min(1, (this.idleTime - 1.2) / 2.2);
+        const orbitAng = (this.idleTime - 1.2) * 0.42;
+        const radius = 13.2 - blend * 5.8;
+        const height = 10.6 - blend * 5.0;
+        this.camPosTarget.set(
+          this.playerPos.x + Math.sin(orbitAng) * radius,
+          height,
+          this.playerPos.z + Math.cos(orbitAng) * radius
+        );
+        this.camLookTarget.set(this.playerPos.x, 1.55, this.playerPos.z);
+      } else {
+        const zoomPull = this.cinematicZoom * 2.8;
+        this.camPosTarget.set(this.playerPos.x * 0.78, 10.6 - zoomPull * 0.45, this.playerPos.z + 13.2 - zoomPull);
+        this.camLookTarget.set(this.playerPos.x * 0.88, 1.5, this.playerPos.z - 1.8);
+      }
     } else if (this.phase === 'FINALE_CRACKERS' || this.phase === 'FINALE_ARRIVAL' || this.phase === 'FINALE_PARTY') {
       const fp = new THREE.Vector3(0.5, 0, -17.5);
       CHARACTERS.forEach((def) => {
