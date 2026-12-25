@@ -55,8 +55,25 @@
     <div id="objective-text">Tap Start to wake TV &amp; Audio</div>
   </footer>
 
+  <!-- Animated Loading Screen on Boot -->
+  <section id="loading-overlay" class="overlay" style="z-index:80;background:#050814;">
+    <div class="loader-box">
+      <div class="loader-ring"></div>
+      <h1>✨ Adventures at Castle Waimate</h1>
+      <p id="loader-status" class="sub">Building 3D World &amp; Checking Waimate Weather...</p>
+      <div class="loader-bar"><div class="loader-fill"></div></div>
+    </div>
+  </section>
+
+  <!-- Cinematic Story Opening Bars & Captions -->
+  <div id="cinema-bars" class="hidden">
+    <div class="cinema-top"></div>
+    <div class="cinema-caption" id="cinema-caption"></div>
+    <div class="cinema-bottom"></div>
+  </div>
+
   <!-- Boot Audio & WakeLock Gate -->
-  <section id="boot-overlay" class="overlay">
+  <section id="boot-overlay" class="overlay hidden">
     <div class="card">
       <h1>🎄 Adventures at Castle Waimate</h1>
       <p class="sub">Castle Waimate, NZ · Cast this screen to your TV</p>

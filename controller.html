@@ -147,16 +147,15 @@
         }
         showView('char');
       } else if (s.phase === 'SELECT_LEVEL') {
-        if (!levelRendered && s.levels) {
-          levelRendered = true;
+        if (s.levels) {
           const list = document.getElementById('level-list');
           list.innerHTML = s.levels.map((l) => `
             <button class="level-card ${l.unlocked ? '' : 'locked'}" data-level="${l.id}" ${l.unlocked ? '' : 'disabled'}>
-              <h3>${l.name}</h3>
+              <h3>${l.unlocked ? '' : '🔒 '}${l.name}</h3>
               <p>${l.subtitle}</p>
             </button>
           `).join('');
-          list.querySelectorAll('[data-level]').forEach((b) => {
+          list.querySelectorAll('[data-level]:not([disabled])').forEach((b) => {
             b.addEventListener('click', () => send({ action: 'selectLevel', levelId: b.dataset.level }));
           });
         }
@@ -181,6 +180,9 @@
           btn.querySelector('.dir-label').textContent = dest || '—';
         });
         showView('play');
+      } else if (s.phase === 'STORY_INTRO') {
+        waitMsg.textContent = 'Watch the TV — Story Opening! 🎬';
+        showView('wait');
       } else if (s.phase === 'FINALE_CRACKERS') {
         waitMsg.textContent = 'Throwing Crackers on the Fire!! 🧨🎆';
         showView('wait');

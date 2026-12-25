@@ -6,8 +6,9 @@ import { fetchWaimateWeather, getWaimateTime, computeSkyTheme } from './weather.
 import { sound } from './audio.js';
 import { HostNetwork, generateRoomCode } from './net.js';
 
-const STORMY_QUOTES = ['WOOF! WOOF!', 'ARF! MERRY XMAS!', 'BARK! *WAG*', 'ZOOMIES!!', 'TREATS PLS!'];
+const STORMY_QUOTES = ['WOOF! WOOF!', 'ARF! PARTY TIME!', 'BARK! *WAG*', 'ZOOMIES!!', 'TREATS PLS!'];
 const HS_KEY = 'castle_waimate_highscores_v1';
+const PROG_KEY = 'castle_waimate_progress_v1';
 
 class CastleWaimateEngine {
   constructor() {
@@ -55,6 +56,8 @@ class CastleWaimateEngine {
     this.controllers = new Map();
     this.peerPlayers = new Map(); // peerId -> { charId, nodeId, pos, target }
     this.speedBoostTimer = 0;
+    this.maxUnlockedLevel = this._loadProgress();
+    this.introTime = 0;
     this.soloMode = false;
     this.weather = { tempC: 19, icon: '🌤️', label: 'Loading...', rain: 0, clouds: 0.2 };
 
@@ -62,6 +65,12 @@ class CastleWaimateEngine {
     this._bindUI();
     this._initNetwork();
     this._initWeatherAndClock();
+
+    // Animated Boot Loading Screen -> transitions cleanly to Start TV gate
+    setTimeout(() => {
+      document.getElementById('loading-overlay')?.classList.add('hidden');
+      this.el.bootOverlay?.classList.remove('hidden');
+    }, 1750);
 
     this.clock = new THREE.Clock();
     this.elapsed = 0;
@@ -98,6 +107,8 @@ class CastleWaimateEngine {
       soloParty: document.getElementById('solo-party'),
       soloSicBtn: document.getElementById('solo-sic-stormy'),
       minimap: document.getElementById('minimap'),
+      cinemaBars: document.getElementById('cinema-bars'),
+      cinemaCaption: document.getElementById('cinema-caption'),
     };
 
     this.el.roomCodeText.textContent = this.roomCode;
@@ -148,6 +159,22 @@ class CastleWaimateEngine {
     document.querySelectorAll('[data-party]').forEach((btn) => {
       btn.addEventListener('click', () => this.handleCommand('solo', { action: btn.dataset.party }));
     });
+  }
+
+  _loadProgress() {
+    try {
+      const v = parseInt(localStorage.getItem(PROG_KEY) || '1', 10);
+      return Number.isFinite(v) && v >= 1 ? Math.min(10, v) : 1;
+    } catch {
+      return 1;
+    }
+  }
+
+  _unlockLevel(num) {
+    if (num > this.maxUnlockedLevel && num <= 10) {
+      this.maxUnlockedLevel = num;
+      try { localStorage.setItem(PROG_KEY, String(num)); } catch {}
+    }
   }
 
   _loadHighScores() {
@@ -285,11 +312,14 @@ class CastleWaimateEngine {
 
   _renderSoloLevelPicker() {
     const box = this.el.soloSelect;
-    box.innerHTML = `<div class="solo-title">Choose Level (1–10)</div><div class="solo-grid">${LEVELS.map(
-      (l) => `<button class="solo-char-btn" data-lvl="${l.id}"><span>${l.levelNumber ? `Lvl ${l.levelNumber}` : 'Lvl 1'}</span><span style="font-size:12px;color:#cbd5e1">${l.levelNumber === 10 ? '👹 BOSS' : l.levelNumber ? '😈 Elves' : '🎄 Story'}</span></button>`
+    box.innerHTML = `<div class="solo-title">Choose Level (Unlock Sequentially)</div><div class="solo-grid">${LEVELS.map(
+      (l) => {
+        const unlocked = (l.levelNumber || 1) <= this.maxUnlockedLevel;
+        return `<button class="solo-char-btn" data-lvl="${l.id}" ${unlocked ? '' : 'disabled style="opacity:0.35;cursor:not-allowed;"'}><span>${unlocked ? `Lvl ${l.levelNumber}` : `🔒 Lvl ${l.levelNumber}`}</span><span style="font-size:12px;color:#cbd5e1">${unlocked ? (l.levelNumber === 10 ? '👹 BOSS' : l.levelNumber > 1 ? '😈 Elves' : '✨ Story') : `Beat Lvl ${l.levelNumber - 1}`}</span></button>`;
+      }
     ).join('')}</div>`;
     box.classList.remove('hidden');
-    box.querySelectorAll('[data-lvl]').forEach((btn) => {
+    box.querySelectorAll('[data-lvl]:not([disabled])').forEach((btn) => {
       btn.addEventListener('click', () => {
         box.classList.add('hidden');
         this.handleCommand('solo', { action: 'selectLevel', levelId: btn.dataset.lvl });
@@ -331,15 +361,17 @@ class CastleWaimateEngine {
 
     if (cmd.action === 'selectLevel') {
       const idx = LEVELS.findIndex((l) => l.id === cmd.levelId);
-      if (idx >= 0 && this.selectedCharId) {
+      if (idx >= 0 && this.selectedCharId && (LEVELS[idx].levelNumber || 1) <= this.maxUnlockedLevel) {
         this.startLevel(idx);
       }
       return;
     }
 
     if (cmd.action === 'nextLevel') {
-      const nextIdx = (this.levelIndex + 1) % LEVELS.length;
-      this.startLevel(nextIdx);
+      const nextIdx = Math.min(LEVELS.length - 1, this.levelIndex + 1);
+      if ((LEVELS[nextIdx].levelNumber || 1) <= this.maxUnlockedLevel) {
+        this.startLevel(nextIdx);
+      }
       return;
     }
 
@@ -441,15 +473,17 @@ class CastleWaimateEngine {
     sound.startJingle();
 
     if (idx === 0) {
-      // Level 1: Original Castle Waimate Christmas Story
+      // Level 1: Play Cinematic Story Opening first, then start exploration!
       this.totalRings = this.level.crackerNodes.length;
-      this.phase = 'PLAY_FAMILY';
+      this.phase = 'STORY_INTRO';
+      this.introTime = 0;
       this.el.statTimer.classList.add('hidden');
       this.el.soloSicBtn?.classList.add('hidden');
+      this.el.minimap?.classList.add('hidden');
+      this.el.cinemaBars?.classList.remove('hidden');
       this.world.setFinaleFogClear(false);
       this.world.resetFogOfWar(this.currentNodeId, this.level.nodes);
       this._syncFogVisibility();
-      this.showToast(`Level 1: Explore the mist around Castle Waimate & find the family!`, 4800);
     } else {
       // Levels 2–10: Random Generator + 5:00 Timer + Naughty Elves + Stormy Ally + Level 10 Boss Goblin!
       this.timeLeft = this.level.timeLimitSec || 300;
@@ -661,6 +695,7 @@ class CastleWaimateEngine {
       }
     } else if (this.phase === 'PLAY_FIREPIT') {
       if (nodeId === this.level.firepitNode) {
+        this._unlockLevel(2);
         this._saveHighScore('Level 1 Cleared');
         this.startFinale();
       }
@@ -678,6 +713,7 @@ class CastleWaimateEngine {
           if (this.phase === 'BOSS_SHOWDOWN') {
             this.triggerMegaStormyBossEat();
           } else {
+            this._unlockLevel((this.level.levelNumber || 2) + 1);
             this._saveHighScore(`Level ${this.level.levelNumber} Cleared`);
             this.showToast(`🎉 Level ${this.level.levelNumber} Complete! +${timeBonus} Time Bonus! Loading Level ${this.level.levelNumber + 1}...`, 4200);
             sound.playFound();
@@ -857,7 +893,12 @@ class CastleWaimateEngine {
         ringsCollected: this.ringsCollected,
         totalRings: this.totalRings,
         characters: CHARACTERS.map((c) => ({ id: c.id, name: c.name, role: c.role, photo: c.photo })),
-        levels: LEVELS.map((l) => ({ id: l.id, name: l.name, subtitle: l.subtitle, unlocked: l.unlocked })),
+        levels: LEVELS.map((l) => ({
+          id: l.id,
+          name: l.name,
+          subtitle: (l.levelNumber || 1) <= this.maxUnlockedLevel ? l.subtitle : `🔒 Complete Level ${(l.levelNumber || 2) - 1} to unlock!`,
+          unlocked: (l.levelNumber || 1) <= this.maxUnlockedLevel,
+        })),
       };
     });
   }
@@ -1072,7 +1113,30 @@ class CastleWaimateEngine {
 
     this.world.update(dt, this.elapsed);
 
-    if (['PLAY_FAMILY', 'PLAY_RINGS', 'PLAY_FIREPIT', 'PLAY_RANDOM', 'BOSS_SHOWDOWN'].includes(this.phase) && this.selectedCharId) {
+    if (this.phase === 'STORY_INTRO') {
+      this.introTime += dt;
+      const t = this.introTime;
+      const lines = [
+        'Evening settles over Castle Waimate...',
+        'A mysterious mist has swept across the yard — the family is scattered!',
+        'Find everyone, collect 10 festive crackers & gather at the backyard fire pit!',
+      ];
+      const idx = Math.min(2, Math.floor(t / 2.5));
+      if (this.el.cinemaCaption) this.el.cinemaCaption.textContent = lines[idx];
+      // Sweeping aerial cinematic intro pan across Castle Waimate
+      const ang = -0.6 + t * 0.18;
+      this.camPosTarget.set(Math.sin(ang) * 24, 15.5 - t * 0.65, Math.cos(ang) * 20 + 4);
+      this.camLookTarget.set(0, 1.5, -2);
+      if (t >= 7.5) {
+        this.el.cinemaBars?.classList.add('hidden');
+        this.phase = 'PLAY_FAMILY';
+        this.el.minimap?.classList.remove('hidden');
+        this._updateHUD();
+        this._updateSoloControls();
+        this.showToast('Explore the mist around Castle Waimate & find the family!', 4200);
+        this._broadcast();
+      }
+    } else if (['PLAY_FAMILY', 'PLAY_RINGS', 'PLAY_FIREPIT', 'PLAY_RANDOM', 'BOSS_SHOWDOWN'].includes(this.phase) && this.selectedCharId) {
       if (this.speedBoostTimer > 0) this.speedBoostTimer = Math.max(0, this.speedBoostTimer - dt);
       const walkSpeed = this.speedBoostTimer > 0 ? 15.5 : 8.5;
       const player = this.people.get(this.selectedCharId);

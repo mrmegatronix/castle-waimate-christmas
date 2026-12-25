@@ -434,6 +434,92 @@ html, body {
   z-index: 35;
 }
 
+/* Animated Boot Loading Screen */
+.loader-box {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2cqh;
+  text-align: center;
+}
+
+.loader-box h1 {
+  font-size: 3cqw;
+  color: var(--gold);
+  white-space: nowrap;
+}
+
+.loader-ring {
+  width: 11cqh;
+  height: 11cqh;
+  border-radius: 50%;
+  border: 0.6cqh solid rgba(250, 204, 21, 0.2);
+  border-top-color: var(--gold);
+  border-right-color: var(--red);
+  animation: spin-loader 0.9s linear infinite;
+}
+
+@keyframes spin-loader {
+  to { transform: rotate(360deg); }
+}
+
+.loader-bar {
+  width: 38cqw;
+  height: 1.4cqh;
+  border-radius: 999px;
+  background: rgba(30, 41, 59, 0.9);
+  border: 0.14cqw solid var(--gold);
+  overflow: hidden;
+}
+
+.loader-fill {
+  height: 100%;
+  width: 0%;
+  background: linear-gradient(90deg, #dc2626, #facc15, #22c55e);
+  animation: load-fill 1.7s ease-out forwards;
+}
+
+@keyframes load-fill {
+  0% { width: 8%; }
+  60% { width: 74%; }
+  100% { width: 100%; }
+}
+
+/* Cinematic Story Opening Letterbox */
+#cinema-bars {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  z-index: 42;
+}
+
+.cinema-top, .cinema-bottom {
+  position: absolute;
+  left: 0;
+  right: 0;
+  height: 13cqh;
+  background: #000000;
+}
+
+.cinema-top { top: 0; }
+.cinema-bottom { bottom: 0; }
+
+.cinema-caption {
+  position: absolute;
+  bottom: 3.4cqh;
+  left: 50%;
+  transform: translateX(-50%);
+  max-width: 86cqw;
+  font-size: 1.95cqw;
+  font-weight: 800;
+  color: var(--gold);
+  text-align: center;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  text-shadow: 0 0.2cqw 0.8cqw rgba(0, 0, 0, 0.9);
+}
+
 /* Bottom-Left 2D Mini-Map Radar */
 #minimap {
   position: absolute;
